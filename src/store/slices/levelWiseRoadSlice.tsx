@@ -1,43 +1,35 @@
-import { LevelWiseRoadData } from "@/types/dataTypes";
-import { createSlice } from "@reduxjs/toolkit";
+import { CoordinateGroup, RoadsByLevel } from "@/types/dataTypes";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { adoptSave } from "../actions";
 
 // Explicitly export the type
 export interface LevelWiseRoadState {
-    levelWiseRoad: LevelWiseRoadData;
+    roadsByLevel: RoadsByLevel;
 }
 
 const initialState: LevelWiseRoadState = {
-    levelWiseRoad: {
-        levelStoreKey: "level_1",
-        roadCoordinates: [],
-    },
+    roadsByLevel: {},
 };
 
 const levelWiseRoadSlice = createSlice({
     name: "levelWiseRoad",
     initialState,
     reducers: {
-        setLevelWiseRoadSlice: (state, action) => {
-            const { payload } = action;
-            console.log(payload)
+        setLevelRoads: (state, action: PayloadAction<{ level: number; roads: CoordinateGroup[] }>) => {
+            const { level, roads } = action.payload;
             return {
                 ...state,
-                levelWiseRoad: payload,
+                roadsByLevel: { ...state.roadsByLevel, [level]: roads },
             };
         },
-        clearLevelRoadByKey: (state, action) => {
-            const levelStoreKey = action.payload;
-            return {
-                ...state,
-                levelWiseRoad: {
-                    levelStoreKey,
-                    roadCoordinates: [],
-                },
-            };
-        },
+        clearAllRoads: () => initialState,
+    },
+    extraReducers: (builder) => {
+        builder.addCase(adoptSave, (_, { payload: { save } }) => ({
+            roadsByLevel: Object.fromEntries(save.levels.map(({ level, roads }) => [level, roads])),
+        }));
     },
 });
 
-export const { setLevelWiseRoadSlice, clearLevelRoadByKey } = levelWiseRoadSlice.actions;
+export const { setLevelRoads, clearAllRoads } = levelWiseRoadSlice.actions;
 export default levelWiseRoadSlice.reducer;
-

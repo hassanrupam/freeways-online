@@ -1,67 +1,26 @@
 import { faArrowRightFromBracket } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { signOut, useSession } from "next-auth/react";
+import type { Session } from "next-auth";
+import { signOut } from "next-auth/react";
 import Image from "next/image";
-import { useState, useRef } from "react";
-import AppTooltip from "./common/AppToolTip";
-import RightToLeftWiggle from "./common/motions/RightToLeftWiggle";
 
-const UserInfo = () => {
-    const { data: session } = useSession();
-    const [hovered, setHovered] = useState(false);
-    const containerRef = useRef(null);
-
-    // Use a timer to prevent rapid state changes
-    const handleMouseEnter = () => {
-        setHovered(true);
-    };
-
-    const handleMouseLeave = () => {
-        setHovered(false);
-    };
-
-    // Add click handler outside of the rendered JSX for clarity
-    const handleSignOut = () => {
-        signOut();
-    };
+const UserInfo = ({ user }: { user: Session["user"] }) => {
+    const label = user.name || user.email || "Player";
 
     return (
-        <div
-            ref={containerRef}
-            className="fixed top-8 right-8 h-12 z-[1000]"
-        >
-            <RightToLeftWiggle>
-                <AppTooltip title={`Sign Out`} placement="bottom">
-                    <div
-                        className={`flex items-center rounded-full h-12
-                      ${hovered ? 'w-64' : 'w-12'} bg-white quick-transition hover:cursor-pointer`}
-                        onMouseEnter={handleMouseEnter}
-                        onMouseLeave={handleMouseLeave}
-                        onClick={handleSignOut}
-                    >
-                        {session ? (
-                            <Image
-                                src={session.user?.image || ""}
-                                width={12}
-                                height={12}
-                                alt="User Avatar"
-                                className="w-12 h-12 rounded-full border-2 border-white shadow-lg object-cover"
-                            />
-                        ) : (
-                            <div className="w-12 h-12 bg-google-logo bg-cover bg-no-repeat bg-center"></div>
-                        )}
-
-                        <div className={`overflow-hidden ${hovered ? 'w-full' : 'w-0 hidden'} flex flex-col items-start justify-center px-2  smooth-transition leading-none`}>
-                            <span className="text-black max-w-[32ch] truncate">{session?.user?.name}</span>
-                            <span className="font-normal text-slate-700 max-w-[32ch] truncate">{session?.user?.email}</span>
-                        </div>
-
-                        <div className={`${hovered ? 'opacity-100 w-6' : 'opacity-0 w-0'} flex justify-center quick-transition px-4`}>
-                            <FontAwesomeIcon className="text-red-500" icon={faArrowRightFromBracket} />
-                        </div>
-                    </div>
-                </AppTooltip>
-            </RightToLeftWiggle>
+        <div className="flex items-center gap-3">
+            {user.image ? (
+                <Image src={user.image} width={40} height={40} alt="" className="h-10 w-10 rounded-full object-cover" />
+            ) : (
+                <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-plate-strong text-lg font-semibold">
+                    {label.charAt(0).toUpperCase()}
+                </span>
+            )}
+            <span className="hidden max-w-[24ch] truncate text-lg sm:block">{label}</span>
+            <button type="button" className="btn btn-quiet" onClick={() => signOut()}>
+                <FontAwesomeIcon icon={faArrowRightFromBracket} className="h-4 w-4" />
+                Sign out
+            </button>
         </div>
     );
 };

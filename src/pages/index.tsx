@@ -1,10 +1,14 @@
 import LandingPage from "@/components/LandingPage";
+import type { GetServerSideProps } from "next";
 
-const App = () => {
+type Props = { googleEnabled: boolean };
 
-  return (
-        <LandingPage/>
-  );
-};
+export const getServerSideProps: GetServerSideProps<Props> = async () => ({
+  props: {
+    googleEnabled: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+  },
+});
+
+const App = ({ googleEnabled }: Props) => <LandingPage googleEnabled={googleEnabled} />;
 
 export default App;

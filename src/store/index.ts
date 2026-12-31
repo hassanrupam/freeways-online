@@ -1,5 +1,4 @@
 import { configureStore, combineReducers } from '@reduxjs/toolkit';
-// You can still use session or localForage; here we use IndexedDB via localForage
 import { persistStore, persistReducer } from 'redux-persist';
 import storage from 'redux-persist/lib/storage'; // LocalStorage adapter
 
@@ -11,28 +10,42 @@ import { TypedUseSelectorHook, useDispatch, useSelector } from 'react-redux';
 import globalSlice from './slices/globalSlice';
 import gameLevelSlice from './slices/gameLevelSlice';
 import levelWiseRoadSlice from './slices/levelWiseRoadSlice';
+import progressSlice from './slices/progressSlice';
+import syncSlice from './slices/syncSlice';
+import triesSlice from './slices/triesSlice';
 
-const isServer = typeof window === "undefined";
 // Determine whether encryption is enabled based on the environment variable
-const encryptionEnabled = isServer ? process.env.NEXT_PUBLIC_REDUX_PERSIST_ENCRYPTION === 'true' :  false;
+const encryptionEnabled = process.env.NEXT_PUBLIC_REDUX_PERSIST_ENCRYPTION === 'true';
 
-// Set a persist version based on the encryption flag. For example, 1 if enabled, 0 if disabled.
-const persistVersion = encryptionEnabled ? 1 : 0;
+// Even versions are plain, odd ones encrypted. Versions 0 and 1 kept the roads of a single level only.
+const SCHEMA_VERSION = 2;
+const persistVersion = SCHEMA_VERSION + (encryptionEnabled ? 1 : 0);
+
+const migratePersistedState = (state: any) => {
+  const previousVersion = state?._persist?.version ?? 0;
+  if (!state || previousVersion % 2 !== persistVersion % 2) {
+    // Nothing stored, or stored with the other encryption mode – start fresh
+    return undefined;
+  }
+  if (previousVersion >= SCHEMA_VERSION) return state;
+
+  const saved = state.levelWiseRoad?.levelWiseRoad;
+  const level = Number(String(saved?.levelStoreKey ?? '').replace('canvas-', ''));
+  return {
+    _persist: state._persist,
+    levelWiseRoad: {
+      roadsByLevel: level && saved.roadCoordinates?.length ? { [level]: saved.roadCoordinates } : {},
+    },
+  };
+};
 
 // Configure persist settings, including versioning and a migration function
 const persistConfig = {
   key: 'root',
-  storage: storage, // Using IndexedDB via localForage
-  whitelist: ['global','gameLevel','levelWiseRoad'], // reducers to persist (others will not be persisted)
+  storage: storage,
+  whitelist: ['gameLevel','levelWiseRoad','progress','sync','tries'], // reducers to persist (others will not be persisted)
   version: persistVersion,
-  // Migration function to clear state if the version changed
-  migrate: (state: any, currentVersion: number) => {
-    if (state && state._persist && state._persist.version !== currentVersion) {
-      // Version mismatch – purge the persisted state
-      return Promise.resolve(undefined);
-    }
-    return Promise.resolve(state);
-  },
+  migrate: (state: any) => Promise.resolve(migratePersistedState(state)),
   transforms: [] as any[],
 };
 
@@ -52,6 +65,9 @@ const rootReducer = combineReducers({
   global: globalSlice,
   gameLevel: gameLevelSlice,
   levelWiseRoad: levelWiseRoadSlice,
+  progress: progressSlice,
+  sync: syncSlice,
+  tries: triesSlice,
 });
 
 // Wrap the root reducer with persistReducer using the above config
