@@ -6,7 +6,8 @@ export interface GlobalState {
 }
 
 const initialState: GlobalState = {
-    isLoading: false,
+    // The game always opens by fetching its levels.
+    isLoading: true,
 };
 
 const globalSlice = createSlice({

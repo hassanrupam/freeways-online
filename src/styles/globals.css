@@ -3,74 +3,542 @@
 @tailwind utilities;
 
 :root {
-  --theme: #FFFFFF;
-  --theme-text: #000000;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: dark;
+  --night: #0c0718;
+  --plate: #171026;
+  --plate-strong: #2a1f42;
+  --line: #3b2d5a;
+  --text: #f5f0ff;
+  --soft: #d3c7ea;
+  --muted: #ab9dc9;
+  --sky: #38bdf8;
+  --pink: #f472b6;
+  --mint: #6ee7b7;
+  --amber: #fcd34d;
+  --danger: #fb3b6c;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
-  * {
-    @apply font-barlow box-border;
+  html,
+  body {
+    @apply min-h-full bg-night font-barlow text-text;
+  }
+
+  ::selection {
+    background: var(--pink);
+    color: var(--night);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--sky);
+    outline-offset: 3px;
   }
 }
-html, body {
-  @apply w-screen h-screen bg-background text-foreground font-barlow;
-} 
 
-.logo, .sub-logo {
-  text-align: center;
-  margin: auto;
-   user-select: none;
-}
-
-.logo p, .sub-logo p{
-  -webkit-text-stroke: 0.5px #ffffffa9; 
-}
-
-.logo p span{
-  animation: blink linear infinite 2s;
-}
-.logo p span:nth-of-type(1){
-  animation: blink linear infinite 2s;
-}
-.logo p span:nth-of-type(2){
-  animation: blink linear infinite 3s;
-}
-.logo p span:nth-of-type(3){
-  animation: blink linear infinite 1.5s;
-}
-.logo p span:nth-of-type(4){
-  animation: blink linear infinite 2.5s;
-}
-
-.sub-logo p span:nth-of-type(1){
-  animation: blink linear infinite 1.2s;
-}
-.sub-logo p span:nth-of-type(2){
-  animation: blink linear infinite 2.8s;
-}
-.sub-logo p span:nth-of-type(3){
-  animation: blink linear infinite 1.8s;
-}
-.sub-logo p span:nth-of-type(4){
-  animation: blink linear infinite 3.2s;
-}
-@keyframes blink {
-  0%, 78%, 81%, 83%, 92.5%, 100% {
-    color: inherit;
-    text-shadow: inherit;
-    -webkit-text-stroke: 0.5px #ffffffa9; 
+@layer components {
+  /* Buttons: the primary one is built like a highway sign, with an inset border. */
+  .btn {
+    @apply relative inline-flex min-h-11 select-none items-center justify-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 text-lg font-medium;
+    transition: background-color 0.18s, color 0.18s, border-color 0.18s, transform 0.18s var(--ease-out);
   }
-  79%, 80%, 82%, 92% {
-    color: #333;
-    text-shadow: none;
-    -webkit-text-stroke: 0px transparent; 
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .btn-large {
+    @apply min-h-14 w-full px-6 text-xl font-semibold;
+  }
+  .btn-primary {
+    background: var(--text);
+    color: var(--night);
+  }
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1.5px solid rgb(12 7 24 / 0.55);
+    border-radius: 9px;
+    pointer-events: none;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #dff3ff;
+  }
+  .btn-outline {
+    border: 1.5px solid var(--muted);
+    background: rgb(12 7 24 / 0.7);
+  }
+  .btn-outline:hover {
+    border-color: var(--text);
+    background: var(--plate-strong);
+  }
+  .btn-quiet {
+    color: var(--soft);
+  }
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--plate-strong);
+    color: var(--text);
+  }
+
+  /* Neon sign */
+  .neon {
+    display: inline-block;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .neon-tube {
+    display: inline-block;
+    color: color-mix(in srgb, var(--tube) 45%, white);
+    text-shadow:
+      0 0 0.03em var(--tube),
+      0 0 0.12em var(--tube),
+      0 0 0.32em color-mix(in srgb, var(--tube) 70%, transparent),
+      0 0 0.7em color-mix(in srgb, var(--tube) 45%, transparent);
+  }
+
+  /* Landing */
+  .landing {
+    background: var(--night) url("/assets/images/landing_bg.webp") center / cover no-repeat;
+  }
+  .landing-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(min(94vh, 94vw), 34rem);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    animation: ring-in 1.6s var(--ease-out) backwards;
+  }
+  .landing-logo {
+    font-size: clamp(4.25rem, 11vw, 8.5rem);
+    font-weight: 200;
+    line-height: 1;
+  }
+  .landing-sublogo {
+    font-size: clamp(2rem, 4.4vw, 3.25rem);
+    font-weight: 300;
+    line-height: 1.15;
+    letter-spacing: 0.08em;
+    margin-right: -0.08em;
+  }
+  .landing .neon-tube {
+    animation: tube-strike 0.9s linear var(--strike) backwards;
+  }
+  .landing .neon-tube-faulty {
+    animation:
+      tube-strike 0.9s linear var(--strike) backwards,
+      tube-fault 11s linear 4s infinite;
+  }
+
+  /* Game */
+  .game {
+    background:
+      radial-gradient(60% 90% at 0% 50%, rgb(14 78 160 / 0.3), transparent),
+      radial-gradient(60% 90% at 100% 50%, rgb(157 23 77 / 0.26), transparent),
+      var(--night);
+  }
+  /* The building site is teal land; the map around it stays neon night. */
+  .build {
+    --night: #091314;
+    --plate: #13262a;
+    --plate-strong: #1f3b40;
+    --line: #35585d;
+    --soft: #c3dcdc;
+    --muted: #93b3b4;
+    background: var(--night);
+  }
+  .build .star:not(.star-earned) {
+    color: #4d7377;
+  }
+  .build .board {
+    box-shadow: 0 0 0 3px #6fa9a8, 0 18px 50px -10px rgb(0 0 0 / 0.8);
+  }
+  .build-bar {
+    @apply flex shrink-0 flex-col items-center gap-x-6 px-3 pt-3 sm:px-6 lg:min-h-[5rem] lg:flex-row lg:py-3;
+  }
+  .build-bar .board-hint {
+    @apply lg:justify-start lg:px-0 lg:text-left;
+  }
+  .tools {
+    @apply inline-flex shrink-0 gap-1 rounded-2xl bg-plate p-1;
+  }
+  .tool {
+    @apply inline-flex min-h-11 select-none items-center gap-2 whitespace-nowrap rounded-xl px-3 text-lg font-medium text-soft sm:px-4;
+    transition: background-color 0.18s, color 0.18s;
+  }
+  .tool:hover:not(:disabled) {
+    background: var(--plate-strong);
+    color: var(--text);
+  }
+  .tool[aria-pressed="true"] {
+    background: var(--amber);
+    color: #0c0718;
+  }
+  .tool:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  .toolbar {
+    @apply grid shrink-0 items-center gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .toolbar > :first-child {
+    justify-self: start;
+  }
+  .toolbar .btn {
+    @apply max-sm:gap-2 max-sm:px-2.5;
+  }
+  .toolbar-logo {
+    @apply text-2xl sm:text-4xl;
+    font-weight: 300;
+  }
+
+  /* Largest world-shaped board that fits; turned on its side in tall spaces. */
+  .board-frame {
+    container-type: size;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+  }
+  .board {
+    position: relative;
+    width: min(100cqw, calc(100cqh * 1.8));
+    aspect-ratio: 9 / 5;
+    background: var(--night);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  @container (orientation: portrait) {
+    .board {
+      width: min(100cqw, calc(100cqh / 1.8));
+      aspect-ratio: 5 / 9;
+    }
+  }
+  /* Names the two gates until the first road is drawn. */
+  .board-gate {
+    --x: var(--u);
+    --y: var(--v);
+    position: absolute;
+    left: calc(var(--x) * 100%);
+    top: calc(var(--y) * 100%);
+    pointer-events: none;
+    font-size: clamp(0.95rem, 1.5cqw, 1.25rem);
+    line-height: 1;
+    color: var(--soft);
+    transform: translate(-50%, 3.6cqw);
+  }
+  .board-gate-left { transform: translate(-1.8cqw, 3.6cqw); }
+  .board-gate-right { transform: translate(calc(-100% + 1.8cqw), 3.6cqw); }
+  .board-gate-top,
+  .board-gate-bottom { transform: translate(3.6cqw, -50%); }
+  @container (orientation: portrait) {
+    .board-gate { --x: var(--v); --y: var(--u); }
+    .board-gate-left,
+    .board-gate-right { transform: translate(7cqw, -50%); }
+    .board-gate-top { transform: translate(-3.6cqw, 7cqw); }
+    .board-gate-bottom { transform: translate(calc(-100% + 3.6cqw), 7cqw); }
+  }
+  .board-hint {
+    @apply flex min-h-12 shrink-0 items-center justify-center text-balance px-4 py-2 text-center text-lg leading-tight text-soft sm:text-xl;
+  }
+  .board-hint-notice {
+    color: #ffb3c5;
+  }
+
+  /* Panel under the board */
+  .hud {
+    @apply mx-3 mb-3 grid shrink-0 items-center gap-x-8 gap-y-3 rounded-2xl bg-plate px-4 py-3.5 sm:mx-6 sm:mb-5 sm:px-6;
+    min-height: 5.5rem;
+  }
+  .hud-running {
+    @apply flex flex-wrap gap-x-8 gap-y-3 lg:flex-nowrap;
+  }
+  .hud-goals {
+    @apply flex flex-col gap-x-7 gap-y-1 text-base leading-tight sm:flex-row sm:flex-wrap sm:text-lg;
+  }
+  @media (min-width: 1024px) {
+    .hud {
+      grid-template-columns: minmax(12rem, 17rem) 1fr auto;
+    }
+    .hud-goals {
+      justify-content: center;
+    }
+  }
+  .hud-run {
+    @apply min-h-12 px-6 font-semibold;
+  }
+  .hud-run-ready {
+    animation: ready 1.8s ease-in-out infinite;
+  }
+  .meter {
+    position: relative;
+    margin-top: 0.5rem;
+    height: 0.625rem;
+    border-radius: 999px;
+    background: var(--night);
+    overflow: hidden;
+  }
+  .meter-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: left;
+    background: var(--mint);
+    transition: background-color 0.3s;
+  }
+  .meter-fill-over {
+    background: var(--amber);
+  }
+  .meter-fill-failed {
+    background: var(--danger);
+  }
+  .meter-par {
+    position: absolute;
+    inset-block: 0;
+    width: 2px;
+    background: var(--text);
+  }
+  .star {
+    color: #5b4a80;
+  }
+  .star-earned {
+    color: var(--amber);
+  }
+  .btn-quiet[aria-pressed="true"] {
+    background: var(--text);
+    color: var(--night);
+  }
+  .btn-danger {
+    background: #be123c;
+    color: white;
+  }
+  .btn-danger:hover {
+    background: #9f1239;
+  }
+
+  /* Result */
+  .result-backdrop {
+    @apply absolute inset-0 z-20 flex overflow-y-auto p-4;
+    background: rgb(12 7 24 / 0.62);
+  }
+  .result {
+    @apply m-auto flex w-full max-w-md flex-col items-center rounded-3xl bg-plate px-6 pb-6 pt-7 text-center;
+    box-shadow: 0 0 0 1px var(--line), 0 30px 60px -12px rgb(0 0 0 / 0.75);
+  }
+  .stars {
+    display: inline-flex;
+    gap: 0.3em;
+  }
+  .result-stars {
+    @apply mb-5 mt-4 text-5xl;
+  }
+  .result-stars .star {
+    animation: star-in 0.55s var(--ease-out) backwards;
+  }
+  .result-stars .star:nth-child(1) { animation-delay: 0.2s; }
+  .result-stars .star:nth-child(2) { animation-delay: 0.38s; translate: 0 -0.22em; }
+  .result-stars .star:nth-child(3) { animation-delay: 0.56s; }
+
+  .dialog {
+    @apply m-auto w-[min(34rem,calc(100vw-2rem))] rounded-3xl bg-plate p-0 text-text;
+    max-height: min(46rem, calc(100dvh - 2rem));
+    box-shadow: 0 0 0 1px var(--line), 0 30px 60px -12px rgb(0 0 0 / 0.75);
+  }
+  .dialog::backdrop {
+    background: rgb(12 7 24 / 0.7);
+  }
+
+  .solution {
+    width: min(60rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+  .solution-frame {
+    height: min(56dvh, 31rem);
+    padding: 3px;
+  }
+
+  /* Level select */
+  .map-brief {
+    @apply shrink-0 text-balance px-4 pb-3 text-center text-lg leading-snug text-soft sm:text-xl;
+  }
+  /* One piece of land: no gaps, only faint borders between levels. */
+  .level-map {
+    overflow: hidden;
+    border-radius: clamp(10px, 1.6vmin, 16px);
+    background: #234a50;
+    box-shadow: 0 0 0 3px #6fa9a8, 0 18px 50px -10px rgb(0 0 0 / 0.8);
+  }
+  .level-grid {
+    display: grid;
+    width: 100%;
+    height: 100%;
+  }
+  .level-cell {
+    container-type: inline-size;
+    position: relative;
+  }
+  .level-tile {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    outline-offset: -5px;
+  }
+  .level-tile:disabled {
+    cursor: not-allowed;
+  }
+  /* Dusk over the land that is still locked, and the ring that marks a level. */
+  .level-tile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 0.5px rgb(190 240 235 / 0.2);
+    transition: box-shadow 0.18s, background-color 0.18s;
+  }
+  .level-tile:disabled::before {
+    background: rgb(9 19 24 / 0.58);
+  }
+  .level-tile-next::before {
+    box-shadow: inset 0 0 0 3px var(--amber);
+    animation: beckon 2s ease-in-out infinite;
+  }
+  .level-tile:hover:enabled::before,
+  .level-tile:focus-visible::before {
+    background: rgb(255 255 255 / 0.07);
+    box-shadow: inset 0 0 0 3px var(--lane);
+  }
+  .level-label {
+    @apply flex flex-col gap-1 whitespace-nowrap font-medium leading-none;
+    position: absolute;
+    z-index: 2;
+    padding: 0.35em 0.5em;
+    border-radius: 0.5em;
+    background: rgb(9 19 24 / 0.8);
+    font-size: clamp(0.8rem, 6.6cqw, 1.2rem);
+  }
+  .level-label-top-left { top: 5px; left: 5px; }
+  .level-label-top-right { top: 5px; right: 5px; }
+  .level-label-bottom-left { bottom: 5px; left: 5px; }
+  .level-label-bottom-right { right: 5px; bottom: 5px; }
+  .level-tile:disabled .level-label {
+    color: #a9bcc4;
+  }
+  .level-name {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+  .level-lock {
+    height: 0.75em;
+  }
+  .level-stars {
+    font-size: 0.74em;
+  }
+  /* Small tiles have room for the number only. */
+  @container (max-width: 95px) {
+    .level-word {
+      display: none;
+    }
+  }
+  .level-play {
+    box-sizing: border-box;
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: clamp(30px, 17cqw, 60px);
+    height: clamp(30px, 17cqw, 60px);
+    padding: 4.4cqw 3.8cqw 4.4cqw 5cqw;
+    border-radius: 999px;
+    background: var(--amber);
+    color: var(--night);
+  }
+
+  /* Leaderboard */
+  .ranking {
+    @apply w-full text-left text-lg sm:text-xl;
+    border-collapse: collapse;
+  }
+  .ranking th {
+    @apply pb-2 text-base font-normal text-muted;
+  }
+  .ranking td {
+    @apply border-t border-line py-3;
+  }
+  .ranking :is(th, td) + :is(th, td) {
+    @apply pl-4;
+  }
+  .ranking-you td {
+    background: var(--plate-strong);
+  }
+  .field {
+    @apply min-h-12 w-full rounded-xl bg-night px-4 text-lg text-text;
+    border: 1.5px solid var(--muted);
+  }
+  .field::placeholder {
+    color: var(--muted);
+  }
+
+  .loader-road {
+    width: 11rem;
+    height: 1.75rem;
+    border: 2px solid;
+    border-image: linear-gradient(90deg, var(--sky), var(--pink)) 1;
+    border-inline: 0;
+    background: linear-gradient(90deg, #fde68a 55%, transparent 0) 0 50% / 1.75rem 2px repeat-x #1d1730;
+    animation: road-roll 0.45s linear infinite;
+  }
+}
+
+@keyframes road-roll {
+  to { background-position-x: -1.75rem; }
+}
+@keyframes beckon {
+  50% { box-shadow: inset 0 0 0 7px color-mix(in srgb, var(--amber) 55%, transparent); }
+}
+@keyframes ready {
+  50% { background: #fde68a; }
+}
+@keyframes star-in {
+  from { opacity: 0; scale: 2.2; filter: blur(6px); }
+}
+@keyframes ring-in {
+  from { opacity: 0; scale: 0.88; filter: blur(12px); }
+}
+@keyframes tube-strike {
+  0%, 18%, 26%, 44%, 50% { opacity: 0.12; }
+  20%, 24%, 46%, 48% { opacity: 0.85; }
+  62%, 100% { opacity: 1; }
+}
+@keyframes tube-fault {
+  0%, 93%, 94.4%, 96%, 100% { opacity: 1; }
+  93.6%, 95.2% { opacity: 0.25; }
+}
+
+@media (max-width: 640px) {
+  .landing {
+    background-image: url("/assets/images/landing_bg_square.webp");
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-ring,
+  .landing .neon-tube,
+  .loader-road,
+  .level-tile-next::before,
+  .hud-run-ready,
+  .result-stars .star {
+    animation: none;
+  }
+  .btn,
+  .level-tile {
+    transition-property: background-color, color, border-color, box-shadow;
   }
 }
 
@@ -78,126 +546,62 @@ html, body {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Regular.ttf') format('truetype');
   font-weight: 400;
+  font-display: swap;
   font-style: normal;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-ThinItalic.ttf') format('truetype');
-  font-weight: 100;
-  font-style: italic;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-SemiBoldItalic.ttf') format('truetype');
-  font-weight: 600;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-SemiBold.ttf') format('truetype');
   font-weight: 600;
+  font-display: swap;
   font-style: normal;
-}
-
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-BlackItalic.ttf') format('truetype');
-  font-weight: 900;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Black.ttf') format('truetype');
   font-weight: 900;
+  font-display: swap;
   font-style: normal;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-BoldItalic.ttf') format('truetype');
-  font-weight: bold;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Bold.ttf') format('truetype');
   font-weight: bold;
+  font-display: swap;
   font-style: normal;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-ExtraBoldItalic.ttf') format('truetype');
-  font-weight: 800;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-ExtraBold.ttf') format('truetype');
   font-weight: 800;
+  font-display: swap;
   font-style: normal;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-ExtraLightItalic.ttf') format('truetype');
-  font-weight: 200;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-ExtraLight.ttf') format('truetype');
   font-weight: 200;
+  font-display: swap;
   font-style: normal;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Italic.ttf') format('truetype');
-  font-weight: normal;
-  font-style: italic;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-LightItalic.ttf') format('truetype');
-  font-weight: 300;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Light.ttf') format('truetype');
   font-weight: 300;
+  font-display: swap;
   font-style: normal;
-}
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-MediumItalic.ttf') format('truetype');
-  font-weight: 500;
-  font-style: italic;
 }
 
 @font-face {
   font-family: 'barlow';
   src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Medium.ttf') format('truetype');
   font-weight: 500;
+  font-display: swap;
   font-style: normal;
 }
-
-@font-face {
-  font-family: 'barlow';
-  src: url('../../public/assets/fonts/barlow/BarlowSemiCondensed-Regular.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
-}
-
