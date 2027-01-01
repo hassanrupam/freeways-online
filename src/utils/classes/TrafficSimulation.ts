@@ -36,9 +36,11 @@ export type Car = Coordinate & {
     /** The highway it is heading for. */
     to: number;
     deck: number;
+    /** On the map: its colour, which it keeps from level to level. */
+    tint?: string;
 };
 
-type MovingCar = Car & {
+export type MovingCar = Car & {
     dx: number;
     dy: number;
     lane: number;
@@ -78,12 +80,16 @@ export class TrafficSimulation {
     public delivered = 0;
     public nonStop = 0;
     public cars: MovingCar[] = [];
-    private lanes: Lane[];
+    public readonly lanes: Lane[];
     private junctions: Junction[];
     /** Car-seconds spent queueing for each junction. */
     private waiting: number[];
     /** Per highway: its lanes, how busy it is, and what is due to leave next. */
-    private origins: { lanes: number[]; interval: number; next: number; credit: number[] }[];
+    private origins: { lanes: number[]; interval: number; next: number; credit: number[]; /** Cars come from the level next door, see `MapTraffic`. */ isFed?: boolean }[];
+    /** Per highway: how fast a car heading there may go, given the traffic on the road beyond. */
+    public readonly exitLimits = new Map<number, (car: MovingCar) => number>();
+    /** No new cars for now, except through `enter`. */
+    public isFull = false;
     private carId = 0;
     private distanceDriven = 0;
     /** How far the same cars would have got at the speed limit. */
@@ -164,25 +170,60 @@ export class TrafficSimulation {
 
     private spawn() {
         this.origins.forEach((origin, from) => {
-            if (!origin.lanes.length || this.time < origin.next) return;
-            // Destinations take turns in proportion to their traffic.
-            const credit = origin.credit.map((value, i) => value + this.lanes[origin.lanes[i]].weight);
-            const pick = credit.indexOf(Math.max(...credit));
-            const lane = origin.lanes[pick];
-            const { points, to } = this.lanes[lane];
-            const start = points[0];
+            if (!origin.lanes.length || origin.isFed || this.time < origin.next) return;
+            if (this.isFull) {
+                origin.next = this.time + origin.interval;
+                return;
+            }
             if (this.cars.some((car) => this.lanes[car.lane].from === from && car.distance < SPAWN_ROOM)) return;
-            const car: MovingCar = {
-                x: start.x, y: start.y, dx: start.dx, dy: start.dy, angle: Math.atan2(start.dy, start.dx), deck: 0, to,
-                id: this.carId, lane, distance: 0, speed: Math.min(start.limit, SPAWN_SPEED), braking: false,
-                next: 0, granted: 0, requestedAt: 0, stopped: false, offBoard: true,
-            };
-            credit[pick] -= origin.lanes.reduce((sum, i) => sum + this.lanes[i].weight, 0);
-            origin.credit = credit;
-            this.carId++;
+            this.addCar(from, () => 0, SPAWN_SPEED);
             origin.next += origin.interval;
-            this.cars.push(car);
         });
+    }
+
+    private addCar(from: number, getDistance: (lane: number) => number, speed: number, getRoom?: (to: number) => number): MovingCar {
+        const origin = this.origins[from];
+        // Destinations take turns in proportion to their traffic.
+        const weights = origin.lanes.map((i) => (getRoom ? this.lanes[i].weight * getRoom(this.lanes[i].to) : this.lanes[i].weight));
+        const credit = origin.credit.map((value, i) => value + weights[i]);
+        const pick = credit.indexOf(Math.max(...credit));
+        const lane = origin.lanes[pick];
+        const { points, to } = this.lanes[lane];
+        const distance = getDistance(lane);
+        const start = points[Math.round(distance / PATH_STEP)];
+        const car: MovingCar = {
+            x: start.x, y: start.y, dx: start.dx, dy: start.dy, angle: Math.atan2(start.dy, start.dx), deck: 0, to,
+            id: this.carId, lane, distance, speed: Math.min(start.limit, speed), braking: false,
+            next: 0, granted: 0, requestedAt: 0, stopped: false, offBoard: start.offBoard,
+        };
+        credit[pick] -= weights.reduce((sum, weight) => sum + weight, 0);
+        origin.credit = credit;
+        this.carId++;
+        this.cars.push(car);
+        return car;
+    }
+
+    /** Seconds between cars from a highway, or null if nobody comes from there. */
+    getInterval(from: number): number | null {
+        const { lanes, interval } = this.origins[from];
+        return lanes.length ? interval : null;
+    }
+
+    /** From now on, cars only come in through `enter`. */
+    feed(from: number) {
+        this.origins[from].isFed = true;
+    }
+
+    /**
+     * Lets a car from next door in, already some way along its lane. Null if there is no room yet.
+     * `getRoom` makes some destinations more or less popular than usual.
+     */
+    enter(from: number, getDistance: (lane: number) => number, speed: number, getRoom?: (to: number) => number): MovingCar | null {
+        const isFull = this.cars.some((car) => {
+            const lane = this.lanes[car.lane];
+            return lane.from === from && Math.abs(car.distance - getDistance(car.lane)) < LENGTH + QUEUE_GAP;
+        });
+        return isFull ? null : this.addCar(from, getDistance, speed, getRoom);
     }
 
     private isTaken(junction: number, car: MovingCar) {
@@ -268,6 +309,9 @@ export class TrafficSimulation {
         if (closed && closed.start - car.distance < LOOK_AHEAD) {
             speed = Math.min(speed, Math.sqrt(2 * COMFORTABLE_BRAKING * Math.max(0, closed.start - car.distance - 1)));
         }
+
+        const limit = this.exitLimits.get(car.to);
+        if (limit) speed = Math.min(speed, limit(car));
 
         const first = Math.floor(car.distance / PATH_STEP) + 1;
         const last = Math.min(points.length - 1, first + Math.floor(LOOK_AHEAD / PATH_STEP));

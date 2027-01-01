@@ -12,6 +12,8 @@ const MAX_BEND = 100;
 /** How far from the border links run, and the radius of their corners. */
 const LINK_DEPTH = 54;
 const LINK_CORNER = 50;
+/** Links end this far onto the board. Roads leave a highway straight ahead until they are past the verge, so they lie on top of them there. */
+export const HANDOVER = VERGE + 4;
 /** Drawn past the border, so there is no gap between two boards. */
 const OVERLAP = 12;
 const OPPOSITE: Record<Side, Side> = { left: "right", right: "left", top: "bottom", bottom: "top" };
@@ -27,9 +29,12 @@ export type Seams = {
     wide: boolean[];
     /** Short roads along the border, for neighbours that have no road of their own to run into. */
     links: Coordinate[][];
-    /** Where links meet other roads. */
-    junctions: Coordinate[];
 };
+
+/** A highway of one of the levels on the map. */
+export type Door = { board: number; index: number };
+/** The road between two of them, in the coordinates of the whole map, driven both ways. */
+export type Connection = { from: Door; to: Door; line: Coordinate[]; isWide: boolean };
 
 type End = { board: number; index: number; mouth: Mouth; at: number };
 
@@ -54,7 +59,9 @@ const roundCorners = (line: Coordinate[]): Coordinate[] => line.flatMap((corner,
     if (!i || i === line.length - 1) return [corner];
     const towards = (other: Coordinate) => {
         const length = Math.hypot(other.x - corner.x, other.y - corner.y) || 1;
-        const reach = Math.min(LINK_CORNER, length / 2);
+        // Two corners share the stretch between them.
+        const isEnd = other === line[0] || other === line[line.length - 1];
+        const reach = Math.min(LINK_CORNER, isEnd ? length - 1 : length / 2);
         return { x: corner.x + ((other.x - corner.x) / length) * reach, y: corner.y + ((other.y - corner.y) / length) * reach };
     };
     const from = towards(line[i - 1]);
@@ -102,7 +109,7 @@ const bend = ({ mouth, at }: End, meetAt: number): Coordinate[] => [
 ];
 
 /** Joins every road that reaches a border to one on the other side, so the whole map is a single network. */
-export const joinBorders = (levels: Level[], size: number): Seams[] => {
+export const joinBorders = (levels: Level[], size: number): { seams: Seams[]; connections: Connection[] } => {
     const cells = getMapCells(size);
     const numberAt = new Map(cells.map(({ x, y }, i) => [`${x},${y}`, i]));
     const mouths = levels.map((level) => level.terminals.map(getMouth));
@@ -110,17 +117,26 @@ export const joinBorders = (levels: Level[], size: number): Seams[] => {
         board, index, mouth, at: mouth.side === "left" || mouth.side === "right" ? mouth.edge.y : mouth.edge.x,
     })));
     const busy = levels.map((level, i) => findHighways(mouths[i], [], level.trips, new Map()).mouths);
-    const seams = levels.map((level, i): Seams => ({ mouths: level.terminals.map(() => null), wide: [...busy[i]], links: [], junctions: [] }));
-    const loose: { board: number; side: Side; at: number }[] = [];
+    const seams = levels.map((level, i): Seams => ({ mouths: level.terminals.map(() => null), wide: [...busy[i]], links: [] }));
+    const loose: { board: number; side: Side; at: number; end: End }[] = [];
+    const connections: Connection[] = [];
+    const onMap = (board: number, line: Coordinate[]) => line.map(({ x, y }) => ({ x: x + cells[board].x * WIDTH, y: y + cells[board].y * HEIGHT }));
+    const toBorder = ({ mouth, board }: End) => onMap(board, [mouth.head, mouth.edge]);
+    const connect = (from: End, to: End, line: Coordinate[], isWide = false) => {
+        const [start, end] = [from, to].map(({ mouth, at, board }) => onMap(board, [place(mouth.side, at, HANDOVER)])[0]);
+        connections.push({ from: { board: from.board, index: from.index }, to: { board: to.board, index: to.index }, line: [start, ...line, end], isWide });
+    };
 
     /** Within one border: a highway without a partner runs along it to the nearest one that is there. */
     const linkToEnd = (from: End, to: End) => {
         const seam = seams[to.board];
         const { side } = to.mouth;
         seam.mouths[to.index] = [];
-        seam.links.push(roundCorners([
-            place(side, from.at, -OVERLAP), place(side, from.at, LINK_DEPTH), place(side, to.at, LINK_DEPTH), place(side, to.at, VERGE + 4),
-        ]));
+        const link = roundCorners([
+            place(side, from.at, -OVERLAP), place(side, from.at, LINK_DEPTH), place(side, to.at, LINK_DEPTH), place(side, to.at, HANDOVER),
+        ]);
+        seam.links.push(link);
+        connect(from, to, [...toBorder(from), ...onMap(to.board, link.slice(1))]);
     };
 
     levels.forEach((_, board) => (["right", "bottom"] as const).forEach((side) => {
@@ -137,6 +153,8 @@ export const joinBorders = (levels: Level[], size: number): Seams[] => {
                 seams[end.board].wide[end.index] = isWide;
                 if (Math.abs(a.at - b.at) >= 1) seams[end.board].mouths[end.index] = bend(end, (a.at + b.at) / 2);
             });
+            const half = (end: End) => onMap(end.board, bend(end, (a.at + b.at) / 2).slice(3));
+            connect(a, b, [...half(a).reverse(), ...half(b)], isWide);
         };
         const pairs = ours.flatMap((a) => theirs.map((b) => ({ a, b, gap: Math.abs(a.at - b.at) })))
             .filter(({ gap }) => gap <= MAX_BEND)
@@ -153,11 +171,11 @@ export const joinBorders = (levels: Level[], size: number): Seams[] => {
         });
         else many.forEach((end) => {
             seams[end.board].wide[end.index] = false;
-            loose.push({ board: end.board === board ? next : board, side: OPPOSITE[end.mouth.side], at: end.at });
+            loose.push({ board: end.board === board ? next : board, side: OPPOSITE[end.mouth.side], at: end.at, end });
         });
         few.filter((end) => !taken.has(end)).forEach((end) => {
             seams[end.board].wide[end.index] = false;
-            loose.push({ board: end.board === board ? next : board, side: OPPOSITE[end.mouth.side], at: end.at });
+            loose.push({ board: end.board === board ? next : board, side: OPPOSITE[end.mouth.side], at: end.at, end });
         });
     }));
 
@@ -168,16 +186,15 @@ export const joinBorders = (levels: Level[], size: number): Seams[] => {
         const others = loose.filter(({ board }) => board === from.board);
         const routes = [
             ...others.map((to) => ({ to, isLoose: true })),
-            ...ends[from.board].map(({ mouth, at }) => ({ to: { board: from.board, side: mouth.side, at }, isLoose: false })),
+            ...ends[from.board].map((end) => ({ to: { board: from.board, side: end.mouth.side, at: end.at, end }, isLoose: false })),
         ].flatMap((target) => getLaps(from, target.to).map((lap) => ({ ...target, ...lap })))
             .sort((a, b) => a.length - b.length);
-        const route = routes.find(({ line }) => isClear(line, levels[from.board].obstacles)) ?? routes[0];
-        const line = [place(from.side, from.at, -OVERLAP), ...route.line];
-        if (route.isLoose) {
-            line.push(place(route.to.side, route.to.at, -OVERLAP));
-            loose.splice(loose.indexOf(route.to as typeof from), 1);
-        } else seam.junctions.push(route.line[route.line.length - 1]);
-        seam.links.push(roundCorners(line));
+        const { to, isLoose, line } = routes.find((route) => isClear(route.line, levels[from.board].obstacles)) ?? routes[0];
+        // Either over the border again, or round the corner onto the road that is there.
+        const link = roundCorners([place(from.side, from.at, -OVERLAP), ...line, place(to.side, to.at, isLoose ? -OVERLAP : HANDOVER)]);
+        seam.links.push(link);
+        connect(from.end, to.end, [...toBorder(from.end), ...onMap(from.board, link.slice(1, isLoose ? -1 : undefined)), ...(isLoose ? toBorder(to.end).reverse() : [])]);
+        if (isLoose) loose.splice(loose.indexOf(to), 1);
     }
-    return seams;
+    return { seams, connections };
 };

@@ -678,7 +678,7 @@ export class Renderer {
     }
 
     /** A car on the map is a few pixels long, so lights and windows would only cost time. */
-    drawTinyCar({ x, y, angle }: Car, color: string) {
+    drawTinyCar({ x, y, angle }: Pick<Car, "x" | "y" | "angle">, color: string) {
         const { ctx } = this;
         const across = Math.cos(angle);
         const down = Math.sin(angle);
