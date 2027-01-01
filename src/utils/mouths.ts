@@ -54,6 +54,12 @@ export const isAtMouth = (mouth: Mouth, point: Coordinate): boolean => {
     return (ahead < MOUTH_LENGTH && aside < ROAD.WIDTH) || Math.hypot(point.x - mouth.head.x, point.y - mouth.head.y) <= ROAD.SNAP_DISTANCE;
 };
 
+/** On the stretch between the edge of the board and the level's own roads. */
+export const isInVerge = (mouth: Mouth, point: Coordinate): boolean => {
+    const { ahead, aside } = measure(mouth, point);
+    return ahead < MOUTH_LENGTH - 2 && aside < ROAD.WIDTH;
+};
+
 export const isAtHead = (mouth: Mouth, point: Coordinate): boolean => Math.hypot(point.x - mouth.head.x, point.y - mouth.head.y) < 2;
 
 /** Land for roads: everything inside the verge, plus the way in from each highway. */

@@ -66,6 +66,8 @@ Apply schema changes with `supabase db query --remote=<project ref> -f database/
 
 Levels live in a fixed 1440 × 800 space (`WORLD` in `src/constants/settings.ts`) and are scaled to the screen. The highways that join neighbouring levels are added automatically: number 0 is the entrance and number 1 the exit, and a level's own ones count from 2. Built-in levels have targets for cars, asphalt and flow that were measured with their best solution; for other levels they are worked out from the layout (`src/utils/scoring.ts`).
 
+On the map, every road that reaches the border of a level has to go on in the next one. `src/utils/mapSeams.ts` takes care of that: highways at the same height meet directly, small differences are bent, and a road without a partner gets a short link to the nearest road. Designs look best when a level's own highways line up with those of its neighbours.
+
 Roads are saved as plain lists of points. Roundabouts, one-way roads and flyovers are recognised by the shape of their points (`src/utils/roadKinds.ts`).
 
 A row in the level design sheet has these columns:
