@@ -15,7 +15,7 @@ import Stars from "./Stars";
 
 const NO_ROADS: CoordinateGroup[] = [];
 /** Beyond this many levels, moving traffic in every tile costs more than it adds. */
-const MAX_LIVE_TILES = 25;
+const MAX_LIVE_TILES = 49;
 const TRAFFIC_STAGGER_MS = 60;
 
 type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
