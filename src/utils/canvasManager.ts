@@ -7,6 +7,7 @@ import { Road } from "./classes/Road";
 import { Delivery, TIME_STEP, TrafficSimulation } from "./classes/TrafficSimulation";
 import { traceLane } from "./lanes";
 import { Seams } from "./mapSeams";
+import { MapTraffic } from "./mapTraffic";
 import { getMouth, getMouthRoad, isAtHead, isAtMouth, isInVerge, Mouth } from "./mouths";
 import { analyseNetwork, Crossing, Flyover, RoadNetwork } from "./network";
 import { getBlockedRect } from "./pathfinding";
@@ -88,7 +89,7 @@ type Options = {
     assist?: boolean;
     onRoadsChange?: (roads: CoordinateGroup[]) => void;
     /** Set for a miniature on the map, where finished roads run straight into the next level. */
-    map?: MapPlace & { trafficDelay: number | null; seams?: Seams };
+    map?: MapPlace & { trafficDelay: number | null; seams?: Seams; /** Which level of the map this is, and the traffic they all share. */ board: number; traffic?: MapTraffic };
     onStatusChange?: (status: BoardStatus) => void;
     /** Null once the last notice no longer applies. */
     onNotice?: (notice: BoardNotice | null) => void;
@@ -182,6 +183,7 @@ export class CanvasManager {
     public destroy() {
         cancelAnimationFrame(this.frame);
         clearTimeout(this.trafficTimer);
+        if (this.options.map && this.simulation) this.options.map.traffic?.leave(this.options.map.board, this.simulation);
         this.resizeObserver.disconnect();
         this.reducedMotion.removeEventListener("change", this.requestFrame);
     }
@@ -717,11 +719,15 @@ export class CanvasManager {
         this.phase = "open";
         this.simulation = new TrafficSimulation(this.network, this.level);
         for (let i = 0; i < WARM_UP_SECONDS / TIME_STEP; i++) this.simulation.step();
+        const { traffic, board } = this.options.map ?? {};
+        if (traffic) traffic.join(board!, this.simulation, this.mouths, this.level.terminals.map(({ color }) => color));
     }
 
     private advanceTraffic(now: number) {
         const simulation = this.simulation;
         if (!simulation) return;
+        // On the map, cars drive from level to level, so all levels move as one.
+        if (this.options.map?.traffic) return this.options.map.traffic.advance(now);
         // Capped so a background tab does not return to a burst of catching up.
         this.lag += Math.min(0.1, Math.max(0, (now - this.lastFrame) / 1000));
         while (this.lag >= TIME_STEP) {
@@ -896,7 +902,7 @@ export class CanvasManager {
             map: this.options.map,
             turns: this.getTurns(),
             highways: new Set([...this.network.highways.roads, ...entrances.filter((_, i) => isWide[i])]),
-            junctions: [...this.network.junctions, ...(seams?.junctions ?? [])],
+            junctions: this.network.junctions,
         });
 
         const clear = (canvas: HTMLCanvasElement) => {
@@ -999,12 +1005,14 @@ export class CanvasManager {
         const isHidden = (spot: Coordinate) => this.ghost !== null
             && Math.hypot(spot.x - this.ghost.centre.x, spot.y - this.ghost.centre.y) < RING_SIZE + 8;
         const drawCars = (isBelow: boolean) => this.simulation?.cars.forEach((car) => {
-            if (car.offBoard || (car.deck < 0) !== isBelow || isHidden(car) || this.isRerouted(car)) return;
+            if (car.offBoard || (car.deck < 0) !== isBelow || isHidden(car)) return;
             const { color } = this.level.terminals[car.to];
-            if (this.options.map) renderer.drawTinyCar(car, color);
+            if (this.options.map) renderer.drawTinyCar(car, car.tint ?? color);
             else renderer.drawCar(car, color);
         });
         drawCars(true);
+        const { traffic, board } = this.options.map ?? {};
+        traffic?.getTravellers(board!).forEach((car) => renderer.drawTinyCar(car, car.tint));
         if (this.network.flyovers.length) {
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.drawImage(this.decks, 0, 0);

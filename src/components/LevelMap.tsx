@@ -8,6 +8,7 @@ import { CoordinateGroup, Level } from "@/types/dataTypes";
 import { getBoxRect, Rect } from "@/utils/classes/CollisionBox";
 import { getMapCells } from "@/utils/levels";
 import { joinBorders } from "@/utils/mapSeams";
+import { MapTraffic } from "@/utils/mapTraffic";
 import { neonAt } from "@/utils/neon";
 import { formatNumber, isUnlocked, summarise } from "@/utils/progress";
 import { countStars } from "@/utils/scoring";
@@ -79,7 +80,10 @@ const LevelMap = ({ levels, size, growsFrom, onSelect, lastLevel }: LevelMapProp
     }, []);
 
     const cells = useMemo(() => getMapCells(size), [size]);
-    const seams = useMemo(() => joinBorders(levels, size), [levels, size]);
+    const { seams, traffic } = useMemo(() => {
+        const { seams, connections } = joinBorders(levels, size);
+        return { seams, traffic: new MapTraffic(connections, size) };
+    }, [levels, size]);
     const corners = useMemo(
         () => levels.map((level) => findLabelCorner(level, roadsByLevel[level.number] ?? NO_ROADS, Boolean(isPortrait))),
         [levels, roadsByLevel, isPortrait],
@@ -124,6 +128,8 @@ const LevelMap = ({ levels, size, growsFrom, onSelect, lastLevel }: LevelMapProp
                                             column={x}
                                             columns={size}
                                             seams={seams[i]}
+                                            board={i}
+                                            traffic={traffic}
                                             trafficDelay={levels.length <= MAX_LIVE_TILES ? 300 + i * TRAFFIC_STAGGER_MS : null}
                                         />
                                         <span className={`level-label ${CORNERS[corners[i]]}`} aria-hidden="true">
