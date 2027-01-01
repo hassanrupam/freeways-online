@@ -85,3 +85,9 @@ A row in the level design sheet has these columns:
 `x` is a number, `left`, `center` or `right`; `y` is a number, `top`, `center` or `bottom`. Boxes have to touch an edge of the board. Keep at least 100 units free along the edges, where only highways can be.
 
 The game settings sheet has `LevelMatrix` (3, 5, 7 or 9 levels per side) and `Completed`, a comma-separated list of levels to leave unlocked for everyone.
+
+## Author
+
+Developed and maintained by [Hassan Rupam](https://github.com/hassanrupam). The credits on the start page come from `src/constants/author.ts`.
+
+© 2025–2027 Hassan Rupam. All rights reserved. See [LICENSE](LICENSE).
