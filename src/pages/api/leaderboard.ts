@@ -1,6 +1,7 @@
 // pages/api/leaderboard.ts
 import type { NextApiRequest, NextApiResponse } from "next";
 import { LeaderboardResponse } from "@/types/saveTypes";
+import { addBots } from "@/utils/leaderboard";
 import { identifyPlayer, isSaveStoreConfigured, loadLeaderboard, NAME_LENGTH, setName } from "@/utils/server/gameSaves";
 
 /** Letters and digits of any language, with a little punctuation. Undefined when not allowed. */
@@ -26,7 +27,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (name === undefined) return res.status(400).json({ error: `Use 2 to ${NAME_LENGTH} letters or numbers` });
       await setName(player.key, name);
     }
-    const board: LeaderboardResponse = { ...await loadLeaderboard(player.key), isSignedIn: player.isSignedIn };
+    const board: LeaderboardResponse = { ...addBots(await loadLeaderboard(player.key)), isSignedIn: player.isSignedIn };
     return res.status(200).json(board);
   } catch (error: any) {
     console.error("Leaderboard failed:", error.response?.data?.message ?? error.message);

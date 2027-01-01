@@ -485,6 +485,18 @@
       display: none;
     }
   }
+  /* Seven levels side by side on a phone. */
+  @container (max-width: 64px) {
+    .level-label {
+      gap: 0.15em;
+      margin: -3px;
+      padding: 0.2em 0.3em;
+      font-size: 0.8rem;
+    }
+    .level-stars {
+      font-size: 0.5rem;
+    }
+  }
   .level-play {
     box-sizing: border-box;
     position: absolute;

@@ -48,6 +48,10 @@ const FLYOVER_SNAP = 80;
 export type BoardTool = "road" | "ramp" | "roundabout" | "flyover" | "erase";
 
 const MAP_FRAME_MS = 28;
+/** At most this many boards of the map are drawn in one frame; on bigger maps they take turns. */
+const MAP_BOARDS_PER_FRAME = 13;
+/** Every board on the map sees the same frames, so they can agree on whose turn it is. */
+const mapTurns = { boards: 0, frame: 0, time: 0 };
 
 const getAsphalt = (roads: Road[]) => roads.reduce((sum, road) => sum + road.getCost(), 0);
 
@@ -134,6 +138,7 @@ export class CanvasManager {
     private trafficTimer?: ReturnType<typeof setTimeout>;
     private lastFrame = 0;
     private lag = 0;
+    private readonly mapTurn = mapTurns.boards++;
     private frame = 0;
     private lastStatus = "";
     private resizeObserver: ResizeObserver;
@@ -936,9 +941,18 @@ export class CanvasManager {
         this.frame = requestAnimationFrame(this.render);
     };
 
+    private isMapTurn(now: number, columns: number) {
+        if (now !== mapTurns.time) {
+            mapTurns.time = now;
+            mapTurns.frame++;
+        }
+        const rounds = Math.ceil(columns ** 2 / MAP_BOARDS_PER_FRAME);
+        return mapTurns.frame % rounds === this.mapTurn % rounds && (now - this.lastFrame >= MAP_FRAME_MS || now < this.lastFrame);
+    }
+
     private render = (now: number) => {
         // Many boards share the map, and small ones look just as good at half the rate.
-        if (this.options.map && this.simulation && now - this.lastFrame < MAP_FRAME_MS && now >= this.lastFrame) return this.requestFrame();
+        if (this.options.map && this.simulation && !this.isMapTurn(now, this.options.map.columns)) return this.requestFrame();
         const { ctx, renderer } = this;
         const still = this.reducedMotion.matches;
         // A run is the game itself, so it plays even with reduced motion.

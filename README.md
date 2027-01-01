@@ -15,7 +15,7 @@ A browser game about traffic. Every level is a piece of land with highways comin
 - **Points:** 100 per car home, 50 more if it never stopped, 40 per percent of flow, and 1 per two metres of asphalt left over.
 - **Stars:** one for finishing, one for using little asphalt, one for good flow.
 - **Best solution:** after 5 tries on a level, players who do not have all three stars and the best score can look at a well-designed road network for it, with a line on why it works. The roads are in `src/constants/solutions.json` and are scored with the normal rules when loaded, so a solution that no longer fits a redesigned level is not offered. Tries are part of the save, so they follow a signed-in player to other devices.
-- **Progress:** passing a level unlocks the next. The map starts with 9 levels, and the next ring only shows once the last level in sight is finished. Points, stars, achievements and roads are saved online, with a copy in the browser for playing offline.
+- **Progress:** passing a level unlocks the next. The map starts with 9 levels and grows to 25 and then 49: the next ring only shows once the last level in sight is finished. Points, stars, achievements and roads are saved online, with a copy in the browser for playing offline.
 
 ## Run it
 
@@ -55,6 +55,8 @@ The tables are not reachable from outside. The game's server calls the `freeways
 ### Leaderboard
 
 `/leaderboard` is public and ranks players by their best score on every level, added up. Signed-in players appear under their first name until they change it or leave; guests appear once they pick a name.
+
+So that the board never looks empty, 60 made-up players from `src/constants/botPlayers.ts` are mixed in when it is read (`src/utils/leaderboard.ts`). They are not in the database, and emptying that list removes them.
 
 Scores cannot be made up: the server replays the submitted roads with the same simulation (`evaluateRoads`) and stores what they really earn, and the database only accepts writes that carry `FREEWAYS_SERVER_KEY`. When a change makes the same roads score differently, raise `RULES_VERSION` in `src/utils/scoring.ts` and older scores are worked out again.
 
