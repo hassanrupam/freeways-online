@@ -6,7 +6,8 @@ import { MapPlace, Renderer } from "./classes/Renderer";
 import { Road } from "./classes/Road";
 import { Delivery, TIME_STEP, TrafficSimulation } from "./classes/TrafficSimulation";
 import { traceLane } from "./lanes";
-import { getMouth, getMouthRoad, isAtHead, isAtMouth, Mouth } from "./mouths";
+import { Seams } from "./mapSeams";
+import { getMouth, getMouthRoad, isAtHead, isAtMouth, isInVerge, Mouth } from "./mouths";
 import { analyseNetwork, Crossing, Flyover, RoadNetwork } from "./network";
 import { getBlockedRect } from "./pathfinding";
 import { flyoverPoints } from "./roadKinds";
@@ -87,7 +88,7 @@ type Options = {
     assist?: boolean;
     onRoadsChange?: (roads: CoordinateGroup[]) => void;
     /** Set for a miniature on the map, where finished roads run straight into the next level. */
-    map?: MapPlace & { trafficDelay: number | null };
+    map?: MapPlace & { trafficDelay: number | null; seams?: Seams };
     onStatusChange?: (status: BoardStatus) => void;
     /** Null once the last notice no longer applies. */
     onNotice?: (notice: BoardNotice | null) => void;
@@ -886,13 +887,16 @@ export class CanvasManager {
         ground.applyWorldTransform();
         ground.drawGround();
         this.level.obstacles.forEach((obstacle) => ground.drawObstacle(obstacle));
-        const entrances = this.mouths.map(getMouthRoad);
+        const seams = this.options.map?.seams;
+        const entrances = this.mouths.map((mouth, i) => seams?.mouths[i] ? new Road(seams.mouths[i]!) : getMouthRoad(mouth));
+        const links = seams?.links.map((line) => new Road(line)) ?? [];
+        const isWide = seams?.wide ?? this.network.highways.mouths;
         const drivable = this.roads.filter((road) => road.isDrivable);
-        ground.drawRoads([...entrances, ...drivable], {
+        ground.drawRoads([...links, ...entrances, ...drivable], {
             map: this.options.map,
             turns: this.getTurns(),
-            highways: new Set([...this.network.highways.roads, ...entrances.filter((_, i) => this.network.highways.mouths[i])]),
-            junctions: this.network.junctions,
+            highways: new Set([...this.network.highways.roads, ...entrances.filter((_, i) => isWide[i])]),
+            junctions: [...this.network.junctions, ...(seams?.junctions ?? [])],
         });
 
         const clear = (canvas: HTMLCanvasElement) => {
@@ -908,9 +912,8 @@ export class CanvasManager {
 
         const overlay = clear(this.overlay);
         this.mouths.forEach((mouth, i) => {
-            const gate = this.level.gates[i];
-            // On the map, finished freeways run straight into the next level.
-            if (this.joinsNeighbours && gate?.leadsTo) return;
+            // On the map, finished roads simply run on into the next level.
+            if (this.joinsNeighbours) return;
             const { color } = this.level.terminals[i];
             if (this.options.map) return overlay.drawMarker(mouth, color);
             overlay.drawSign(mouth, String.fromCharCode(65 + i), color, this.level.trips.flatMap((trip, t) => trip.from === i
@@ -932,8 +935,14 @@ export class CanvasManager {
     private getTurns(): Coordinate[][] {
         return this.level.trips.flatMap(({ from, to }, t) => {
             const route = this.network.linkedTrips[t] ? this.network.getRoute(from, to) : null;
-            return route ? [traceLane(route, this.network.rings)] : [];
+            return route ? [traceLane(route, this.network.rings).filter((point) => !this.isRerouted(point))] : [];
         });
+    }
+
+    /** On the map, the last stretch of a highway can take another line than on the board. */
+    private isRerouted(point: Coordinate) {
+        const { mouths } = this.options.map?.seams ?? {};
+        return Boolean(mouths?.some((line, i) => line && isInVerge(this.mouths[i], point)));
     }
 
     private requestFrame = () => {
@@ -990,7 +999,7 @@ export class CanvasManager {
         const isHidden = (spot: Coordinate) => this.ghost !== null
             && Math.hypot(spot.x - this.ghost.centre.x, spot.y - this.ghost.centre.y) < RING_SIZE + 8;
         const drawCars = (isBelow: boolean) => this.simulation?.cars.forEach((car) => {
-            if (car.offBoard || (car.deck < 0) !== isBelow || isHidden(car)) return;
+            if (car.offBoard || (car.deck < 0) !== isBelow || isHidden(car) || this.isRerouted(car)) return;
             const { color } = this.level.terminals[car.to];
             if (this.options.map) renderer.drawTinyCar(car, color);
             else renderer.drawCar(car, color);
