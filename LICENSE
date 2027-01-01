@@ -1,0 +1,17 @@
+Copyright (c) 2025-2027 Hassan Rupam. All rights reserved.
+
+This repository, including its source code, level designs, graphics and
+documentation, is proprietary. No part of it may be copied, modified,
+published, distributed, sublicensed or sold without prior written permission
+from the copyright holder. Being able to view the source code does not grant a
+licence to use it.
+
+Playing the game on its official website is allowed.
+
+Third-party components keep their own licences and are not covered by this
+notice. These include the packages listed in package.json and the Barlow
+typeface (SIL Open Font License 1.1, see public/assets/fonts/barlow/OFL.txt).
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

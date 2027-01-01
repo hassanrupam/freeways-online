@@ -4,6 +4,8 @@ import { useState } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faGamepad, faRankingStar } from "@fortawesome/free-solid-svg-icons";
+import { AUTHOR, getCopyright } from "@/constants/author";
+import AboutDialog from "./AboutDialog";
 import NeonText from "./NeonText";
 import TrafficRing from "./TrafficRing";
 import UserInfo from "./UserInfo";
@@ -11,6 +13,7 @@ import UserInfo from "./UserInfo";
 const LandingPage = ({ googleEnabled }: { googleEnabled: boolean }) => {
   const { data: session, status } = useSession();
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
 
   const handleSignIn = async () => {
     setIsSigningIn(true);
@@ -22,7 +25,7 @@ const LandingPage = ({ googleEnabled }: { googleEnabled: boolean }) => {
   };
 
   return (
-    <main className="landing relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-6 py-24">
+    <main className="landing relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-6 pb-28 pt-24">
       {session && (
         <div className="absolute right-5 top-5 z-10 sm:right-8 sm:top-7">
           <UserInfo user={session.user} />
@@ -67,6 +70,14 @@ const LandingPage = ({ googleEnabled }: { googleEnabled: boolean }) => {
           Leaderboard
         </Link>
       </div>
+
+      <footer className="absolute inset-x-0 bottom-0 flex flex-col items-center px-4 pb-3 text-center text-base leading-snug text-soft">
+        <button type="button" className="btn btn-quiet" onClick={() => setShowAbout(true)} aria-haspopup="dialog">
+          Made by {AUTHOR.name}
+        </button>
+        <p>{getCopyright()}</p>
+      </footer>
+      {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
     </main>
   );
 };

@@ -2,6 +2,8 @@
   "name": "freeways",
   "version": "0.1.0",
   "private": true,
+  "author": "Hassan Rupam (https://github.com/hassanrupam)",
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
