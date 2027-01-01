@@ -56,7 +56,7 @@ The tables are not reachable from outside. The game's server calls the `freeways
 
 `/leaderboard` is public and ranks players by their best score on every level, added up. Signed-in players appear under their first name until they change it or leave; guests appear once they pick a name.
 
-So that the board never looks empty, 60 made-up players from `src/constants/botPlayers.ts` are mixed in when it is read (`src/utils/leaderboard.ts`). They are not in the database, and emptying that list removes them.
+So that the board never looks empty, 112 made-up players from `src/constants/botPlayers.ts` are mixed in when it is read (`src/utils/leaderboard.ts`). They are not in the database, and emptying that list removes them.
 
 Scores cannot be made up: the server replays the submitted roads with the same simulation (`evaluateRoads`) and stores what they really earn, and the database only accepts writes that carry `FREEWAYS_SERVER_KEY`. When a change makes the same roads score differently, raise `RULES_VERSION` in `src/utils/scoring.ts` and older scores are worked out again.
 
