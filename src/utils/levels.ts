@@ -1,16 +1,27 @@
 import { GAME_PREFERENCE } from "@/constants/settings";
-import { Gate, Level, LevelWiseCollisionBoxData, Side } from "@/types/dataTypes";
+import { Gate, Level, LevelWiseCollisionBoxData, Side, Trip } from "@/types/dataTypes";
 import { CollisionBox, getBoxRect } from "./classes/CollisionBox";
 import { generateCenteredSpiralMatrix } from "./helperFunctions";
 
-const { GATE_SIZE, GATE_COLOR } = GAME_PREFERENCE.COLLISION_BOX;
+const { GATE_SIZE, GATE_COLORS } = GAME_PREFERENCE.COLLISION_BOX;
 
 const OPPOSITE: Record<Side, Side> = { left: "right", right: "left", top: "bottom", bottom: "top" };
 
-const createGateBox = (side: Side) =>
-    side === "left" || side === "right"
-        ? new CollisionBox(side, "center", GATE_SIZE, GATE_COLOR)
-        : new CollisionBox("center", side, GATE_SIZE, GATE_COLOR);
+/** Traffic between the gates, compared with every other pair of highways. */
+const FREEWAY_WEIGHT = 3;
+
+/** Placed by its middle, or in the middle of the side. */
+const createGateBox = (side: Side, color: string, at?: number) => {
+    const start = at === undefined ? "center" : at - GATE_SIZE / 2;
+    return side === "left" || side === "right"
+        ? new CollisionBox(side, start, GATE_SIZE, color)
+        : new CollisionBox(start, side, GATE_SIZE, color);
+};
+
+const listEveryTrip = (terminals: number): Trip[] =>
+    Array.from({ length: terminals }, (_, from) =>
+        Array.from({ length: terminals - 1 }, (_, step) => (from + step + 1) % terminals)
+            .map((to) => ({ from, to, weight: from < 2 && to < 2 ? FREEWAY_WEIGHT : 1 }))).flat();
 
 const overlaps = (a: CollisionBox, b: CollisionBox) => {
     const p = getBoxRect(a);
@@ -53,17 +64,28 @@ export const buildLevels = (designs: LevelWiseCollisionBoxData[], matrixSize: nu
             { side: entry ?? (exit ? OPPOSITE[exit] : "left"), leadsTo: entry ? number - 1 : null },
             { side: exit ?? (entry ? OPPOSITE[entry] : "right"), leadsTo: exit ? number + 1 : null },
         ];
-        const gateBoxes = gates.map((gate) => createGateBox(gate.side));
         const design = designs.find((item) => item.level === number);
+        // Both sides of a border agree on where the freeway crosses it.
+        const crossings = [designs.find((item) => item.level === number - 1)?.exitAt, design?.exitAt];
+        const gateBoxes = gates.map((gate, i) => createGateBox(gate.side, GATE_COLORS[i], gate.leadsTo ? crossings[i] : undefined));
+        const terminals = [
+            ...gateBoxes,
+            ...(design?.collisionBoxes ?? []).filter((own) => !gateBoxes.some((gate) => overlaps(gate, own))),
+        ];
+        const trips = design?.trips
+            ?.map(([from, to, weight]) => ({ from, to, weight }))
+            .filter(({ from, to, weight }) => from !== to && terminals[from] && terminals[to] && weight > 0);
         return {
             number,
             gates,
-            terminals: [
-                ...gateBoxes,
-                ...(design?.collisionBoxes ?? []).filter((own) => !gateBoxes.some((gate) => overlaps(gate, own))),
-            ],
+            terminals,
             obstacles: design?.obstacles ?? [],
+            trips: trips?.length ? trips : listEveryTrip(terminals.length),
+            rate: design?.rate ?? GAME_PREFERENCE.TRAFFIC.CARS_PER_SECOND,
+            name: design?.name,
             hint: design?.hint,
+            lesson: design?.lesson,
+            targets: design?.targets,
         };
     });
 };

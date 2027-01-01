@@ -20,7 +20,7 @@ export const getRoundaboutDoor = (centre: Coordinate, towards: Coordinate): Coor
 /** The parts of a road outside the circle, each ending exactly on it. */
 const cutRoad = (road: Road, centre: Coordinate): Road[] => {
     const path = road.getPath();
-    if (road.centre || path.every((point) => gapTo(centre, point) >= ROUNDABOUT_RADIUS)) return [road];
+    if (!road.isDrivable || road.centre || path.every((point) => gapTo(centre, point) >= ROUNDABOUT_RADIUS)) return [road];
 
     const pieces: Coordinate[][] = [];
     let piece: Coordinate[] = [];
@@ -37,7 +37,7 @@ const cutRoad = (road: Road, centre: Coordinate): Road[] => {
         }
     });
     if (piece.length) pieces.push(piece);
-    return pieces.map((points) => Road.fromTrail(points)).filter((cut) => cut.getLength() >= SHORTEST_PIECE);
+    return pieces.map((points) => Road.fromTrail(points, road.kind === "ramp" ? "ramp" : "road")).filter((cut) => cut.getLength() >= SHORTEST_PIECE);
 };
 
 /** Builds a roundabout. Roads that ran across the spot are connected to it instead. */
@@ -51,13 +51,13 @@ export const removeRoundabout = (roads: Road[], ring: Road): Road[] => {
     const centre = ring.centre!;
     const touches = (point: Coordinate) => Math.abs(gapTo(centre, point) - ROUNDABOUT_RADIUS) < 3;
     const others = roads.filter((road) => road !== ring);
-    const arms = others.filter((road) => !road.centre && (touches(road.points[0]) || touches(road.getLastPoint())));
+    const arms = others.filter((road) => road.isDrivable && !road.centre && (touches(road.points[0]) || touches(road.getLastPoint())));
     if (arms.length < 2) return others;
     return others.map((road) => arms.includes(road)
-        ? new Road([
+        ? Road.fromTrail([
             ...(touches(road.points[0]) ? [centre] : []),
             ...road.points,
             ...(touches(road.getLastPoint()) ? [centre] : []),
-        ])
+        ], road.kind === "ramp" ? "ramp" : "road")
         : road);
 };

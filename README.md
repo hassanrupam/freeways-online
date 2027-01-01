@@ -1,15 +1,20 @@
 # Freeways Online
 
-A browser game about drawing roads. Link every terminal in a level, get enough cars home in thirty seconds of traffic, and drive on to the next level until one freeway runs through the whole map.
+A browser game about traffic. Every level is a piece of land with highways coming in from the edges and a traffic problem to solve. Connect them so that enough cars get home in thirty seconds, and drive on to the next level until one freeway runs through the whole map.
 
 ## How it plays
 
-- **Build:** drag to draw, or click point by point, which is easier on a trackpad. Shaky lines are straightened and bends rounded, and a clicked road finds its own way around obstacles. Roads go around lakes, parks and city blocks, and each level has a limited amount of asphalt. Start or end a road on another road to make a junction.
-- **Roundabout:** pick the tool and click a junction to replace it, or place one on open land and connect roads to it. Traffic goes round one way and cars on it have priority. It helps most where three or more busy roads meet. It is saved as a closed ring in the same format as any road (`src/utils/roundaboutShape.ts`).
-- **Open to traffic:** cars queue behind each other, slow down in bends and wait for their turn at every junction, so badly placed junctions cause real jams. Too few cars home in time, or a complete gridlock, fails the level; a red ring marks the slowest junction. The simulation uses a fixed time step, so the same roads always score the same.
-- **Points:** 100 per car home, 50 more if it never stopped, 10 per percent of flow, and 1 per metre of asphalt left over.
+- **Highways:** each one enters the board at a right angle and has a direction. Roads continue from the end of a highway, straight on at first, and cannot run along the edge or through another highway's entrance. Each highway has a sign with the places its cars want to go: bigger dots mean more cars, filled dots are connected. Cars wear the colour of the highway they are heading for.
+- **Road:** drag to draw, or click point by point, which is easier on a trackpad. A clicked road finds its own way around lakes, parks and city blocks. Start or end a road on another road to make a junction. Cars cannot make hairpin turns at a junction, so the angle at which roads join matters.
+- **Highways and side roads:** roads follow from their traffic. The entrance, the exit and every road that carries more than three quarters as much as the busiest entrance are highways: wide, with a median and shoulders, and a limit of 260. All others are narrow side roads, where cars drive at 65% of that, and ramps have a single lane and 80% (`src/utils/highways.ts`). Flow compares cars with the limit of the road they are on, so a side road does not lower it just for being slow. Every road has one lane each way and costs the same per metre.
+- **Assist** (a switch from level 2, always on in level 1): straightens shaky lines and rounds the bends. With assist off, a road follows the mouse or finger exactly, except for a short straight stretch where it leaves a highway. Cars slow down in every kink, so a steady hand pays off. The choice is kept in the browser.
+- **Roundabout** (from level 3): click a junction to replace it, or place one on open land. Cars on it have priority.
+- **Flyover** (from level 5): click a crossing to lift one road over the other. Click again to swap them. It costs 120 m, and cars on the two roads no longer meet, so connecting roads are needed for those who want to turn.
+- **One-way road** (from level 7): narrower and 40% cheaper, and driven in the direction it was drawn. Made for ramps that join and leave a freeway without crossing it.
+- **Open to traffic:** cars queue behind each other, slow down in bends and wait for their turn wherever lanes cross. Too few cars home in time, or a complete gridlock, fails the level; a red ring marks the slowest junction. The simulation uses a fixed time step, so the same roads always score the same.
+- **Points:** 100 per car home, 50 more if it never stopped, 40 per percent of flow, and 1 per two metres of asphalt left over.
 - **Stars:** one for finishing, one for using little asphalt, one for good flow.
-- **Best solution:** after 5 tries on a level, players who do not have all three stars and the best score can look at the best known roads. The roads are in `src/constants/solutions.json` and are scored with the normal rules when loaded, so a solution that no longer fits a redesigned level is not offered. Tries are part of the save, so they follow a signed-in player to other devices.
+- **Best solution:** after 5 tries on a level, players who do not have all three stars and the best score can look at a well-designed road network for it, with a line on why it works. The roads are in `src/constants/solutions.json` and are scored with the normal rules when loaded, so a solution that no longer fits a redesigned level is not offered. Tries are part of the save, so they follow a signed-in player to other devices.
 - **Progress:** passing a level unlocks the next. The map starts with 9 levels, and the next ring only shows once the last level in sight is finished. Points, stars, achievements and roads are saved online, with a copy in the browser for playing offline.
 
 ## Run it
@@ -57,7 +62,9 @@ Apply schema changes with `supabase db query --remote=<project ref> -f database/
 
 ## Levels
 
-Levels live in a fixed 1440 × 800 space (`WORLD` in `src/constants/settings.ts`) and are scaled to the screen. The gates that join neighbouring levels are added automatically, and the car, asphalt and flow targets are worked out from the layout (`src/utils/scoring.ts`).
+Levels live in a fixed 1440 × 800 space (`WORLD` in `src/constants/settings.ts`) and are scaled to the screen. The highways that join neighbouring levels are added automatically: number 0 is the entrance and number 1 the exit, and a level's own ones count from 2. Built-in levels have targets for cars, asphalt and flow that were measured with their best solution; for other levels they are worked out from the layout (`src/utils/scoring.ts`).
+
+Roads are saved as plain lists of points. Roundabouts, one-way roads and flyovers are recognised by the shape of their points (`src/utils/roadKinds.ts`).
 
 A row in the level design sheet has these columns:
 
@@ -66,8 +73,11 @@ A row in the level design sheet has these columns:
 | `Level` | `1` |
 | `Boxes` | `[{'left', 140, 60, '#38bdf8'}, {'right', 'top', 60, '#f472b6'}]` as x, y, size, color |
 | `Obstacles` (optional) | `[{580, 340, 280, 260, 'lake'}]` as x, y, width, height, and `lake`, `park` or `block` |
-| `Hint` (optional) | `Go around the lake` |
+| `Trips` (optional) | `[{0, 1, 4}, {1, 0, 4}, {2, 1, 1}]` as from, to, weight. Every pair of highways if left out |
+| `Rate` (optional) | `2.4` cars per second over all highways together |
+| `ExitAt` (optional) | `480`, where along its side the exit lies. The middle if left out |
+| `Name`, `Hint`, `Lesson` (optional) | A title, one line shown on the empty board, and why the best solution works |
 
-`x` is a number, `left`, `center` or `right`; `y` is a number, `top`, `center` or `bottom`.
+`x` is a number, `left`, `center` or `right`; `y` is a number, `top`, `center` or `bottom`. Boxes have to touch an edge of the board. Keep at least 100 units free along the edges, where only highways can be.
 
 The game settings sheet has `LevelMatrix` (3, 5, 7 or 9 levels per side) and `Completed`, a comma-separated list of levels to leave unlocked for everyone.

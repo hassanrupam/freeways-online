@@ -1,6 +1,7 @@
 import { GAME_PREFERENCE, WORLD } from "@/constants/settings";
 import { Coordinate, Level, Obstacle } from "@/types/dataTypes";
-import { getBoxRect, isInsideRect, Rect } from "./classes/CollisionBox";
+import { isInsideRect, Rect } from "./classes/CollisionBox";
+import { getMouth, isBuildable } from "./mouths";
 
 const CELL = 20;
 const COLUMNS = WORLD.WIDTH / CELL;
@@ -18,26 +19,18 @@ const centreOf = (cell: number): Coordinate => ({
     y: (Math.floor(cell / COLUMNS) + 0.5) * CELL,
 });
 
-/** Shortest distances over a coarse grid, from one terminal to everywhere. */
-const explore = (level: Level, from: number) => {
-    const rects = level.terminals.map(getBoxRect);
-    const blocked = level.obstacles.map(getBlockedRect);
-    const cells = COLUMNS * ROWS;
-    const distance = new Float64Array(cells).fill(Infinity);
-    const previous = new Int32Array(cells).fill(-1);
-    const terminalAt = (p: Coordinate) => rects.findIndex((rect) => isInsideRect(p, rect));
+const cellOf = ({ x, y }: Coordinate) => Math.floor(y / CELL) * COLUMNS + Math.floor(x / CELL);
 
-    const start = rects[from];
-    const startCell = Math.floor((start.top + start.bottom) / 2 / CELL) * COLUMNS + Math.floor((start.left + start.right) / 2 / CELL);
-    distance[startCell] = 0;
-    let frontier = [startCell];
+/** Shortest distances over a coarse grid, from one highway to everywhere. */
+const explore = (from: Coordinate, isOpen: boolean[]) => {
+    const distance = new Float64Array(COLUMNS * ROWS).fill(Infinity);
+    const previous = new Int32Array(COLUMNS * ROWS).fill(-1);
+    distance[cellOf(from)] = 0;
+    let frontier = [cellOf(from)];
     while (frontier.length) {
         // Relaxing in waves is enough here: the grid is small and nearly uniform.
         const next = new Set<number>();
         for (const cell of frontier) {
-            const inside = terminalAt(centreOf(cell));
-            // Roads end at terminals: once inside another one, only its centre is left to reach.
-            const arrivedAt = inside >= 0 && inside !== from ? inside : -1;
             const column = cell % COLUMNS;
             const row = Math.floor(cell / COLUMNS);
             for (let dy = -1; dy <= 1; dy++) {
@@ -46,10 +39,8 @@ const explore = (level: Level, from: number) => {
                     const r = row + dy;
                     if ((!dx && !dy) || c < 0 || r < 0 || c >= COLUMNS || r >= ROWS) continue;
                     const neighbour = r * COLUMNS + c;
-                    if (arrivedAt >= 0 && terminalAt(centreOf(neighbour)) !== arrivedAt) continue;
                     const total = distance[cell] + Math.hypot(dx, dy) * CELL;
-                    if (total >= distance[neighbour] - 1e-6) continue;
-                    if (blocked.some((rect) => isInsideRect(centreOf(neighbour), rect))) continue;
+                    if (total >= distance[neighbour] - 1e-6 || !isOpen[neighbour]) continue;
                     distance[neighbour] = total;
                     previous[neighbour] = cell;
                     next.add(neighbour);
@@ -61,30 +52,29 @@ const explore = (level: Level, from: number) => {
     return { distance, previous };
 };
 
-const cellOf = (rect: Rect) =>
-    Math.floor((rect.top + rect.bottom) / 2 / CELL) * COLUMNS + Math.floor((rect.left + rect.right) / 2 / CELL);
-
-/** Shortest set of roads joining every terminal, going around obstacles. */
-export const planShortestNetwork = (level: Level): { length: number; routes: Coordinate[][] } => {
-    const rects = level.terminals.map(getBoxRect);
-    const explored = rects.map((_, i) => explore(level, i));
+/** Shortest set of roads joining every highway, going around obstacles. */
+export const planShortestNetwork = ({ terminals, obstacles }: Pick<Level, "terminals" | "obstacles">): { length: number; routes: Coordinate[][] } => {
+    const mouths = terminals.map(getMouth);
+    const blocked = obstacles.map(getBlockedRect);
+    const isOpen = Array.from({ length: COLUMNS * ROWS }, (_, cell) =>
+        isBuildable(centreOf(cell), mouths) && !blocked.some((rect) => isInsideRect(centreOf(cell), rect)));
+    const explored = mouths.map(({ head }) => explore(head, isOpen));
     const joined = new Set([0]);
     const routes: Coordinate[][] = [];
     let length = 0;
 
-    while (joined.size < rects.length) {
+    while (joined.size < mouths.length) {
         let best = { from: -1, to: -1, distance: Infinity };
-        joined.forEach((from) => rects.forEach((rect, to) => {
-            if (joined.has(to)) return;
-            const distance = explored[from].distance[cellOf(rect)] - (level.terminals[from].size + level.terminals[to].size) / 2;
-            if (distance < best.distance) best = { from, to, distance };
+        joined.forEach((from) => mouths.forEach(({ head }, to) => {
+            const distance = explored[from].distance[cellOf(head)];
+            if (!joined.has(to) && distance < best.distance) best = { from, to, distance };
         }));
         if (best.to < 0) return { length: Infinity, routes };
         joined.add(best.to);
         length += best.distance;
 
         const route: Coordinate[] = [];
-        for (let cell = cellOf(rects[best.to]); cell >= 0; cell = explored[best.from].previous[cell]) route.unshift(centreOf(cell));
+        for (let cell = cellOf(mouths[best.to].head); cell >= 0; cell = explored[best.from].previous[cell]) route.unshift(centreOf(cell));
         routes.push(route);
     }
     return { length, routes };

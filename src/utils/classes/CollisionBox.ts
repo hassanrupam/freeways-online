@@ -43,25 +43,3 @@ export const isInsideRect = (p: Coordinate, r: Rect): boolean =>
 
 export const distanceToRect = (p: Coordinate, r: Rect): number =>
     Math.hypot(Math.max(r.left - p.x, 0, p.x - r.right), Math.max(r.top - p.y, 0, p.y - r.bottom));
-
-/**
- * Where a road should meet the terminal: the middle of the side nearest to `p`.
- * If that door is taken, another one that also faces `p` is used when there is one.
- */
-export const getDockPoint = (p: Coordinate, r: Rect, taken: Coordinate[] = []): Coordinate => {
-    const x = (r.left + r.right) / 2;
-    const y = (r.top + r.bottom) / 2;
-    const candidates = [
-        { x: r.left, y },
-        { x: r.right, y },
-        { x, y: r.top },
-        { x, y: r.bottom },
-    ];
-    const byDistance = candidates
-        .map((c) => ({ ...c, distance: Math.hypot(c.x - p.x, c.y - p.y), facing: (c.x - x) * (p.x - x) + (c.y - y) * (p.y - y) }))
-        .sort((a, b) => a.distance - b.distance);
-    const isFree = (c: Coordinate) => !taken.some((other) => Math.hypot(other.x - c.x, other.y - c.y) < 4);
-    const reach = Math.hypot(p.x - x, p.y - y) * (r.right - r.left) / 2;
-    const door = byDistance.find((c) => isFree(c) && c.facing > 0.45 * reach) ?? byDistance[0];
-    return { x: door.x, y: door.y };
-};

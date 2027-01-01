@@ -9,6 +9,7 @@ import { API_ENDPOINTS } from "@/constants/static";
 import { store, useAppDispatch, useAppSelector } from "@/store";
 import { resetLevelDesign, resetLevelSettings, setLevelDesign, setLevelSettings } from "@/store/slices/gameLevelSlice";
 import { startLoading, stopLoading } from "@/store/slices/globalSlice";
+import { setLevelRoads } from "@/store/slices/levelWiseRoadSlice";
 import { rescoreRecords } from "@/store/slices/progressSlice";
 import { Side } from "@/types/dataTypes";
 import { buildLevels, getMapCells } from "@/utils/levels";
@@ -93,11 +94,17 @@ const GridCanvas = () => {
     const { progress, levelWiseRoad } = store.getState();
     const outdated = levels.filter(({ number }) => progress.records[number] && progress.records[number].rules !== RULES_VERSION);
     if (!outdated.length) return;
+    const unusable: number[] = [];
     dispatch(rescoreRecords(Object.fromEntries(outdated.map((level) => {
       const { asphalt, flow, run = levelWiseRoad.roadsByLevel[level.number] ?? [] } = progress.records[level.number];
       const result = evaluateRoads(level, run);
+      if (!result?.passed) unusable.push(level.number);
       return [level.number, { asphalt, flow, rules: RULES_VERSION, ...(result?.passed ? { score: result.score, run } : { score: 0 }) }];
     }))));
+    // Roads that no longer fit a redesigned level would only be in the way.
+    unusable
+      .filter((level) => levelWiseRoad.roadsByLevel[level]?.length && !evaluateRoads(levels[level - 1], levelWiseRoad.roadsByLevel[level]))
+      .forEach((level) => dispatch(setLevelRoads({ level, roads: [] })));
   }, [dispatch, isLoading, levels, records]);
 
   // The view zooms into the level that was picked, and back out from it.

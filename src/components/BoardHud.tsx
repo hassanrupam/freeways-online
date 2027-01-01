@@ -1,9 +1,9 @@
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faForwardFast, faStar, faTrafficLight } from "@fortawesome/free-solid-svg-icons";
-import { LevelRecord } from "@/types/dataTypes";
+import { LevelRecord, LevelTargets } from "@/types/dataTypes";
 import { BoardStatus } from "@/utils/canvasManager";
 import { formatNumber } from "@/utils/progress";
-import { LevelTargets, RUN_SECONDS } from "@/utils/scoring";
+import { RUN_SECONDS } from "@/utils/scoring";
 
 interface BoardHudProps {
     status: BoardStatus;
@@ -46,10 +46,10 @@ const BoardHud = ({ status, targets, record, onRun, onSkip }: BoardHudProps) => 
         );
     }
 
-    const isLinked = status.connected === status.terminals;
+    const isLinked = status.linked === status.routes;
     const isOverPar = status.used > targets.par;
     const goals = [
-        { earned: Boolean(record), text: isLinked ? `Get ${targets.cars} cars home in ${RUN_SECONDS} s` : `Link the terminals: ${status.connected} of ${status.terminals}` },
+        { earned: Boolean(record), text: isLinked ? `Get ${targets.cars} cars home in ${RUN_SECONDS} s` : `Connect the routes: ${status.linked} of ${status.routes}` },
         { earned: Boolean(record?.asphalt), text: `Use ${formatNumber(targets.par)} m or less` },
         { earned: Boolean(record?.flow), text: `Reach ${targets.flow}% flow` },
     ];

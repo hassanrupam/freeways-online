@@ -1,10 +1,10 @@
 import { BUILT_IN_LEVELS, DEFAULT_MATRIX_SIZE } from "@/constants/levels";
-import { Level } from "@/types/dataTypes";
+import { Level, LevelTargets } from "@/types/dataTypes";
 import { SavedLevel } from "@/types/saveTypes";
 import { buildLevels } from "@/utils/levels";
 import { parseLevelDesigns, parseMatrixSize } from "@/utils/levelSheet";
 import { fetchSheet, SHEET_URLS } from "@/utils/requests/sheetProxy";
-import { evaluateRoads, getLevelTargets, LevelTargets, RULES_VERSION } from "@/utils/scoring";
+import { evaluateRoads, getLevelTargets, RULES_VERSION } from "@/utils/scoring";
 
 const REFRESH_MS = 5 * 60 * 1000;
 

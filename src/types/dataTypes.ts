@@ -21,12 +21,37 @@ export type Obstacle = {
     kind: ObstacleKind;
 };
 
+/** Traffic between two highways, by their place in `Level.terminals`. A bigger weight means more cars. */
+export type Trip = { from: number; to: number; weight: number };
+
+export type LevelTargets = {
+    /** Cars that have to get home before the time is up. */
+    cars: number;
+    /** Finishing with this much asphalt or less earns a star. */
+    par: number;
+    /** All the asphalt there is. */
+    budget: number;
+    /** Reaching this flow percentage earns a star. */
+    flow: number;
+};
+
 export type LevelWiseCollisionBoxData = {
     level: number;
+    name?: string;
     collisionBoxes: CollisionBox[];
     obstacles?: Obstacle[];
-    /** One line of advice shown while the board is empty. */
+    /** One line about the traffic problem, shown while the board is empty. */
     hint?: string;
+    /** Why the best solution works. */
+    lesson?: string;
+    /** Where along its side the exit lies, in world coordinates. The middle if left out. */
+    exitAt?: number;
+    /** Every pair of highways if left out, with the most traffic between the gates. */
+    trips?: [from: number, to: number, weight: number][];
+    /** Cars setting off per second, over all highways together. */
+    rate?: number;
+    /** Worked out from the layout if left out. */
+    targets?: LevelTargets;
 }
 
 export type Side = "left" | "right" | "top" | "bottom";
@@ -44,7 +69,12 @@ export type Level = {
     terminals: CollisionBox[];
     gates: Gate[];
     obstacles: Obstacle[];
+    trips: Trip[];
+    rate: number;
+    name?: string;
     hint?: string;
+    lesson?: string;
+    targets?: LevelTargets;
 };
 
 export type RunResult = {

@@ -53,6 +53,7 @@ const SolutionDialog = ({ level, solution: { roads, result }, record, onClose }:
                         </div>
                     </div>
                 </div>
+                {level.lesson && <p className="text-balance text-lg leading-snug sm:text-xl">{level.lesson}</p>}
                 <dl className="grid grid-cols-3 gap-x-4 gap-y-3 sm:flex sm:justify-between">
                     {facts.map(({ label, value }) => (
                         <div key={label} className="flex flex-col-reverse">

@@ -12,6 +12,7 @@ import gameLevelSlice from './slices/gameLevelSlice';
 import levelWiseRoadSlice from './slices/levelWiseRoadSlice';
 import progressSlice from './slices/progressSlice';
 import syncSlice from './slices/syncSlice';
+import settingsSlice from './slices/settingsSlice';
 import triesSlice from './slices/triesSlice';
 
 // Determine whether encryption is enabled based on the environment variable
@@ -43,7 +44,7 @@ const migratePersistedState = (state: any) => {
 const persistConfig = {
   key: 'root',
   storage: storage,
-  whitelist: ['gameLevel','levelWiseRoad','progress','sync','tries'], // reducers to persist (others will not be persisted)
+  whitelist: ['gameLevel','levelWiseRoad','progress','sync','tries','settings'], // reducers to persist (others will not be persisted)
   version: persistVersion,
   migrate: (state: any) => Promise.resolve(migratePersistedState(state)),
   transforms: [] as any[],
@@ -68,6 +69,7 @@ const rootReducer = combineReducers({
   progress: progressSlice,
   sync: syncSlice,
   tries: triesSlice,
+  settings: settingsSlice,
 });
 
 // Wrap the root reducer with persistReducer using the above config
