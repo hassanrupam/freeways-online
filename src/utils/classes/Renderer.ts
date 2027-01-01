@@ -1,11 +1,11 @@
 import { GAME_PREFERENCE, WORLD } from "@/constants/settings";
-import { Coordinate, Obstacle, Side } from "@/types/dataTypes";
-import { CollisionBox, getBoxRect } from "./CollisionBox";
+import { Coordinate, Obstacle } from "@/types/dataTypes";
+import { Mouth } from "../mouths";
 import { circlePoints, ROUNDABOUT_RADIUS } from "../roundaboutShape";
 import { Road } from "./Road";
 import { Car } from "./TrafficSimulation";
 
-const { CANVAS, ROAD, TRAFFIC, NEON } = GAME_PREFERENCE;
+const { CANVAS, ROAD, TRAFFIC, NEON, VERGE } = GAME_PREFERENCE;
 
 const OBSTACLE_LOOK = {
     lake: { fill: "#11598f", edge: "#5cc4f5" },
@@ -16,6 +16,36 @@ const OBSTACLE_LOOK = {
 /** Which column of the map a board is in, so colours can run on from one level to the next. */
 export type MapPlace = { column: number; columns: number };
 const WHOLE_BOARD: MapPlace = { column: 0, columns: 1 };
+
+/** Room between the arrows on a one-way ramp. */
+const ARROW_GAP = 90;
+const WARNING = "#fb3b6c";
+
+/** A destination on a highway's sign. */
+export type SignLine = { color: string; weight: number; isLinked: boolean };
+
+type RoadLook = {
+    opacity?: number;
+    map?: MapPlace;
+    /** The lines cars take, which round off the corners of junctions. */
+    turns?: Coordinate[][];
+    highways?: Set<Road>;
+    /** Where roads meet, so their markings stop there. */
+    junctions?: Coordinate[];
+};
+
+/** Markings keep this far from the middle of a junction. */
+const JUNCTION_GAP = 34;
+/** From the edge of a highway to the line along its shoulder, and how thick that line is. */
+const SHOULDER = 6;
+const SHOULDER_LINE = 1.8;
+
+/** How wide a road is paved. */
+export const getPavedWidth = (road: Road, isHighway: boolean) => {
+    if (road.kind === "ramp") return ROAD.RAMP_WIDTH;
+    if (road.centre) return ROAD.WIDTH;
+    return isHighway ? ROAD.HIGHWAY_WIDTH : ROAD.LOCAL_WIDTH;
+};
 
 /** Below this width, in pixels, the fine grid would only add noise. */
 const FINE_GRID_WIDTH = 640;
@@ -44,8 +74,14 @@ export class Renderer {
 
     drawGround() {
         const { ctx } = this;
-        ctx.fillStyle = CANVAS.GROUND;
+        ctx.fillStyle = CANVAS.VERGE;
         ctx.fillRect(0, 0, WORLD.WIDTH, WORLD.HEIGHT);
+        // Roads keep half their width inside the line, so they stop where the ground changes.
+        const inset = VERGE - ROAD.HIGHWAY_WIDTH / 2;
+        ctx.fillStyle = CANVAS.GROUND;
+        ctx.beginPath();
+        ctx.roundRect(inset, inset, WORLD.WIDTH - inset * 2, WORLD.HEIGHT - inset * 2, 28);
+        ctx.fill();
 
         const grid = (step: number, color: string, width: number) => {
             ctx.strokeStyle = color;
@@ -66,42 +102,177 @@ export class Renderer {
         grid(CANVAS.GRID_STEP, CANVAS.GRID, 1.5);
     }
 
-    /** Drawn in passes, not road by road, so crossings merge into real junctions. */
-    drawRoads(roads: Road[], opacity = 1, map: MapPlace = WHOLE_BOARD) {
+    private createNeon({ column, columns }: MapPlace = WHOLE_BOARD) {
+        const neon = this.ctx.createLinearGradient(-column * WORLD.WIDTH, 0, (columns - column) * WORLD.WIDTH, 0);
+        neon.addColorStop(0, NEON.FROM);
+        neon.addColorStop(0.5, NEON.MID);
+        neon.addColorStop(1, NEON.TO);
+        return neon;
+    }
+
+    /**
+     * Drawn in passes, not road by road, so crossings merge into real junctions.
+     */
+    drawRoads(roads: Road[], { opacity = 1, map = WHOLE_BOARD, turns = [], highways = new Set(), junctions = [] }: RoadLook = {}) {
         const { ctx } = this;
         const visible = roads.filter((road) => road.points.length > 1);
         if (!visible.length) return;
 
-        const neon = ctx.createLinearGradient(-map.column * WORLD.WIDTH, 0, (map.columns - map.column) * WORLD.WIDTH, 0);
-        neon.addColorStop(0, NEON.FROM);
-        neon.addColorStop(0.5, NEON.MID);
-        neon.addColorStop(1, NEON.TO);
-
+        const neon = this.createNeon(map);
         ctx.save();
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
-        const pass = (style: string | CanvasGradient, width: number, alpha = 1) => {
+        const busy = visible.filter((road) => highways.has(road) && road.kind === "road");
+        const quiet = visible.filter((road) => !busy.includes(road));
+        const shapes = new Map(visible.map((road) => [road, this.getPaving(road, busy)]));
+        const strokeAll = (some: Road[], extra: number) => some.forEach((road) => {
+            ctx.lineWidth = getPavedWidth(road, highways.has(road)) + extra;
+            this.trace(shapes.get(road)!);
+            ctx.stroke();
+        });
+        const pass = (style: string | CanvasGradient, extra: number, alpha = 1) => {
             ctx.strokeStyle = style;
-            ctx.lineWidth = width;
             ctx.globalAlpha = alpha * opacity;
-            visible.forEach((road) => {
-                this.trace(road.getPath());
+            strokeAll(visible, extra);
+            if (alpha < 1) return;
+            // One lane, as wide as its half of a local road.
+            ctx.lineWidth = ROAD.LOCAL_WIDTH - ROAD.WIDTH / 2 + extra;
+            turns.forEach((turn) => {
+                this.trace(turn);
                 ctx.stroke();
             });
         };
-        pass(neon, ROAD.WIDTH + 26, 0.07);
-        pass(neon, ROAD.WIDTH + 14, 0.12);
-        pass(neon, ROAD.WIDTH);
-        pass(ROAD.COLOR, ROAD.WIDTH - ROAD.EDGE * 2);
+        pass(neon, 26, 0.07);
+        pass(neon, 14, 0.12);
+        pass(neon, 0);
+        pass(ROAD.COLOR, -ROAD.EDGE * 2);
+        if (busy.length) {
+            // Paving everything once more opens the shoulder wherever another road joins.
+            ctx.strokeStyle = ROAD.MARKING.SHOULDER;
+            strokeAll(busy, -SHOULDER * 2);
+            ctx.strokeStyle = ROAD.COLOR;
+            strokeAll(busy, -(SHOULDER + SHOULDER_LINE) * 2);
+            strokeAll(quiet, -ROAD.EDGE * 2);
+            ctx.lineWidth = ROAD.LOCAL_WIDTH - ROAD.WIDTH / 2 - ROAD.EDGE * 2;
+            turns.forEach((turn) => {
+                this.trace(turn);
+                ctx.stroke();
+            });
+        }
 
+        // Slivers of edge line can be left between the turns in the middle of a junction.
+        ctx.globalAlpha = opacity;
+        ctx.fillStyle = ROAD.COLOR;
+        junctions.forEach(({ x, y }) => {
+            ctx.beginPath();
+            ctx.arc(x, y, ROAD.LOCAL_WIDTH / 2 - ROAD.EDGE, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        ctx.globalAlpha = 0.75 * opacity;
+        busy.forEach((road) => this.drawMedian(road.getPath(), junctions));
+        quiet.filter(({ kind }) => kind === "road").forEach((road) => this.drawMarkings(road.getPath(), junctions));
+        visible.filter(({ kind }) => kind === "ramp").forEach((road) => this.drawArrows(road));
+        ctx.globalAlpha = opacity;
+        visible.forEach((road) => road.centre && this.drawRing(road.centre));
+        ctx.restore();
+    }
+
+    /** A highway stops a little short of a narrower road, or its round end would stick out on the far side. */
+    private getPaving(road: Road, highways: Road[]): Coordinate[] {
+        const length = road.getLength();
+        const excess = (ROAD.HIGHWAY_WIDTH - ROAD.LOCAL_WIDTH) / 2;
+        if (!highways.includes(road) || length < excess * 4) return road.getPath();
+        const goesOn = (end: Coordinate) => highways.some((other) => other !== road
+            && [other.points[0], other.getLastPoint()].some((point) => Math.hypot(point.x - end.x, point.y - end.y) < 3));
+        return road.getStretch(goesOn(road.points[0]) ? 0 : excess, goesOn(road.getLastPoint()) ? length : length - excess);
+    }
+
+    /** Two solid lines between the directions of a highway. */
+    private drawMedian(path: Coordinate[], junctions: Coordinate[] = []) {
+        const { ctx } = this;
+        ctx.save();
+        ctx.lineCap = "butt";
+        this.trace(path, junctions);
+        ctx.strokeStyle = ROAD.MARKING.COLOR;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = ROAD.COLOR;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    private drawMarkings(path: Coordinate[], junctions: Coordinate[] = []) {
+        const { ctx } = this;
+        ctx.save();
         ctx.lineCap = "butt";
         ctx.setLineDash([ROAD.MARKING.LENGTH, ROAD.MARKING.GAP]);
-        const rings = visible.filter((road) => road.centre);
-        visible.splice(0, visible.length, ...visible.filter((road) => !road.centre));
-        pass(ROAD.MARKING.COLOR, ROAD.MARKING.WIDTH, 0.75);
-        ctx.setLineDash([]);
-        ctx.globalAlpha = opacity;
-        rings.forEach((ring) => this.drawRing(ring.centre!));
+        ctx.strokeStyle = ROAD.MARKING.COLOR;
+        ctx.lineWidth = ROAD.MARKING.WIDTH;
+        this.trace(path, junctions);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    /** Which way a ramp may be driven. */
+    private drawArrows(road: Road) {
+        const { ctx } = this;
+        const length = road.getLength();
+        const count = Math.max(1, Math.round(length / ARROW_GAP));
+        ctx.strokeStyle = ROAD.MARKING.COLOR;
+        ctx.lineWidth = 3;
+        for (let i = 0; i < count; i++) {
+            const distance = ((i + 0.5) / count) * length;
+            const { x, y } = road.getPointAt(distance);
+            const heading = road.getHeading(distance);
+            this.drawChevron(x, y, Math.atan2(heading.y, heading.x), 6);
+        }
+    }
+
+    private drawChevron(x: number, y: number, angle: number, size: number) {
+        const { ctx } = this;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(-size, -size * 0.9);
+        ctx.lineTo(size * 0.8, 0);
+        ctx.lineTo(-size, size * 0.9);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    /** The lifted stretch of a road, with its shadow on whatever is below. */
+    drawFlyover(road: Road, from: number, to: number, isHighway: boolean, map: MapPlace = WHOLE_BOARD) {
+        const { ctx } = this;
+        const deck = road.getStretch(from, to);
+        const width = getPavedWidth(road, isHighway);
+        const hasMedian = isHighway && road.kind === "road";
+        const stroke = (style: string | CanvasGradient, lineWidth: number) => {
+            ctx.strokeStyle = style;
+            ctx.lineWidth = lineWidth;
+            this.trace(deck);
+            ctx.stroke();
+        };
+        ctx.save();
+        ctx.lineCap = "butt";
+        ctx.lineJoin = "round";
+        ctx.save();
+        ctx.translate(5, 9);
+        stroke("rgba(5, 2, 14, 0.5)", width + 12);
+        ctx.restore();
+        stroke("#f5f0ff", width + 8);
+        stroke(this.createNeon(map), width + 3);
+        stroke("#2b2342", width - ROAD.EDGE);
+        if (hasMedian) {
+            stroke(ROAD.MARKING.SHOULDER, width - SHOULDER * 2);
+            stroke("#2b2342", width - (SHOULDER + SHOULDER_LINE) * 2);
+        }
+        ctx.globalAlpha = 0.75;
+        if (hasMedian) this.drawMedian(deck);
+        else if (road.kind === "road") this.drawMarkings(deck);
         ctx.restore();
     }
 
@@ -132,22 +303,13 @@ export class Renderer {
         ctx.lineWidth = 3.5;
         for (let i = 3; i < ring.length; i += 6) {
             const { x, y } = ring[i];
-            const angle = Math.atan2(ring[i + 1].y - ring[i - 1].y, ring[i + 1].x - ring[i - 1].x);
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(angle);
-            ctx.beginPath();
-            ctx.moveTo(-6, -5.5);
-            ctx.lineTo(5, 0);
-            ctx.lineTo(-6, 5.5);
-            ctx.stroke();
-            ctx.restore();
+            this.drawChevron(x, y, Math.atan2(ring[i + 1].y - ring[i - 1].y, ring[i + 1].x - ring[i - 1].x), 6);
         }
     }
 
     drawRoundaboutGhost(centre: Coordinate, fits: boolean) {
         const { ctx } = this;
-        if (fits) return this.drawRoads([new Road(circlePoints(centre))], 0.75);
+        if (fits) return this.drawRoads([new Road(circlePoints(centre))], { opacity: 0.75 });
         ctx.save();
         ctx.beginPath();
         ctx.arc(centre.x, centre.y, ROUNDABOUT_RADIUS + ROAD.WIDTH / 2, 0, Math.PI * 2);
@@ -161,11 +323,11 @@ export class Renderer {
     }
 
     /** Shows the width of the road a press would start, brighter where it would connect. */
-    drawBrush({ x, y }: Coordinate, connects: boolean) {
+    drawBrush({ x, y }: Coordinate, radius: number, connects: boolean) {
         const { ctx } = this;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(x, y, ROAD.WIDTH / 2, 0, Math.PI * 2);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
         ctx.fillStyle = connects ? "rgba(253, 230, 138, 0.4)" : "rgba(245, 240, 255, 0.16)";
         ctx.fill();
         ctx.strokeStyle = connects ? ROAD.MARKING.COLOR : "rgba(245, 240, 255, 0.85)";
@@ -174,61 +336,107 @@ export class Renderer {
         ctx.restore();
     }
 
-    drawBox(box: CollisionBox, linked: boolean, gate?: { side: Side; isExit: boolean }) {
+    /** A crossing the flyover tool can use, or the flyover about to be changed. */
+    drawTarget({ x, y }: Coordinate, state: "hint" | "add" | "remove" | "blocked") {
         const { ctx } = this;
-        const { left, top } = getBoxRect(box);
-        const { size, color } = box;
-        const inset = 4;
+        const isRed = state === "blocked" || state === "remove";
         ctx.save();
         ctx.beginPath();
-        ctx.roundRect(left + inset, top + inset, size - inset * 2, size - inset * 2, 12);
-        ctx.fillStyle = CANVAS.BACKGROUND;
+        ctx.arc(x, y, state === "hint" ? 30 : 38, 0, Math.PI * 2);
+        ctx.fillStyle = isRed ? "rgba(251, 59, 108, 0.25)" : "rgba(253, 230, 138, 0.25)";
         ctx.fill();
-        ctx.fillStyle = color;
-        ctx.globalAlpha = linked ? 0.32 : 0.12;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 4;
-        if (linked) {
-            ctx.shadowColor = color;
-            ctx.shadowBlur = 26;
-        }
+        ctx.strokeStyle = isRed ? "#ff6d92" : ROAD.MARKING.COLOR;
+        ctx.lineWidth = state === "add" || state === "remove" ? 5 : 3;
+        if (state === "hint" || state === "blocked") ctx.setLineDash([10, 8]);
         ctx.stroke();
-
-        if (gate) {
-            this.drawGateArrow(left + size / 2, top + size / 2, size, gate, color, linked);
-            ctx.restore();
-            return;
-        }
-        const core = size * 0.32;
-        ctx.beginPath();
-        ctx.roundRect(left + (size - core) / 2, top + (size - core) / 2, core, core, core * 0.28);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = linked ? 1 : 0.55;
-        ctx.fill();
         ctx.restore();
     }
 
-    /** Two chevrons: into the board at the entrance, out of it at the exit. */
-    private drawGateArrow(x: number, y: number, size: number, { side, isExit }: { side: Side; isExit: boolean }, color: string, linked: boolean) {
+    /** A highway on the map, where a sign would be too small to read. */
+    drawMarker({ edge, inward }: Mouth, color: string) {
         const { ctx } = this;
-        const outward = { right: 0, bottom: Math.PI / 2, left: Math.PI, top: -Math.PI / 2 }[side];
-        ctx.shadowBlur = 0;
-        ctx.translate(x, y);
-        ctx.rotate(isExit ? outward : outward + Math.PI);
+        ctx.beginPath();
+        ctx.arc(edge.x + inward.x * 34, edge.y + inward.y * 34, 24, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.strokeStyle = CANVAS.BACKGROUND;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+    }
+
+    /**
+     * The road sign next to a highway: its letter, and a dot for everywhere its
+     * cars want to go. Bigger dots mean more cars, filled ones can be reached.
+     */
+    drawSign({ edge, head, inward }: Mouth, letter: string, color: string, lines: SignLine[], isHighway: boolean) {
+        const { ctx } = this;
+        const isDone = lines.every(({ isLinked }) => isLinked);
+        const across = (isHighway ? ROAD.HIGHWAY_WIDTH : ROAD.LOCAL_WIDTH) / 2 + 3;
+        ctx.save();
+        // A band in the highway's colour where it enters the board.
         ctx.strokeStyle = color;
-        ctx.lineWidth = size * 0.085;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        [-0.16, 0.08].forEach((offset, i) => {
-            ctx.globalAlpha = (linked ? 1 : 0.75) * (i ? 1 : 0.5);
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(edge.x + inward.x * 4 - inward.y * across, edge.y + inward.y * 4 + inward.x * across);
+        ctx.lineTo(edge.x + inward.x * 4 + inward.y * across, edge.y + inward.y * 4 - inward.x * across);
+        ctx.stroke();
+        if (!isDone) {
+            ctx.lineWidth = 5;
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            [6, 24].forEach((ahead) => this.drawChevron(head.x + inward.x * ahead, head.y + inward.y * ahead, Math.atan2(inward.y, inward.x), 9));
+        }
+
+        const columns = Math.max(1, Math.ceil(lines.length / 2));
+        const width = 44 + columns * 18;
+        const height = 40;
+        const isUpright = inward.x === 0;
+        const spot = isUpright
+            ? { x: edge.x + across + 12 + width < WORLD.WIDTH ? edge.x + across + 12 : edge.x - across - 12 - width, y: inward.y > 0 ? 12 : WORLD.HEIGHT - 12 - height }
+            : { x: inward.x > 0 ? 10 : WORLD.WIDTH - 10 - width, y: edge.y - across - 12 - height > 0 ? edge.y - across - 12 - height : edge.y + across + 12 };
+        ctx.beginPath();
+        ctx.roundRect(spot.x, spot.y, width, height, 10);
+        ctx.fillStyle = CANVAS.BACKGROUND;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(spot.x + 21, spot.y + height / 2, 14, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        this.writeText(letter, { x: spot.x + 21, y: spot.y + height / 2 }, 21, CANVAS.BACKGROUND);
+
+        const heaviest = Math.max(...lines.map(({ weight }) => weight));
+        lines.forEach((line, i) => {
+            const isPair = lines.length > 1;
+            const x = spot.x + 50 + Math.floor(i / 2) * 18;
+            const y = spot.y + (isPair ? 11.5 + (i % 2) * 17 : height / 2);
+            const radius = 4 + 3.6 * Math.sqrt(line.weight / heaviest);
             ctx.beginPath();
-            ctx.moveTo(size * offset, -size * 0.17);
-            ctx.lineTo(size * (offset + 0.16), 0);
-            ctx.lineTo(size * offset, size * 0.17);
-            ctx.stroke();
+            ctx.arc(x, y, line.isLinked ? radius : radius - 1.2, 0, Math.PI * 2);
+            ctx.fillStyle = line.color;
+            ctx.strokeStyle = line.color;
+            ctx.lineWidth = 2.4;
+            if (line.isLinked) ctx.fill();
+            else ctx.stroke();
         });
+        ctx.restore();
+    }
+
+    /** Upright on screen, also when the board is turned on its side. */
+    private writeText(text: string, { x, y }: Coordinate, size: number, color: string) {
+        const { ctx } = this;
+        const matrix = ctx.getTransform();
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const unit = Math.max(ctx.canvas.width, ctx.canvas.height) / WORLD.WIDTH;
+        ctx.font = `700 ${size * unit}px barlow, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = color;
+        ctx.fillText(text, matrix.a * x + matrix.c * y, matrix.b * x + matrix.d * y + size * unit * 0.35);
+        ctx.restore();
     }
 
     drawObstacle({ x, y, width, height, kind }: Obstacle) {
@@ -321,7 +529,7 @@ export class Renderer {
         ctx.roundRect(x, y, width, height, kind === "lake" ? Math.min(width, height) * 0.36 : 14);
         ctx.fillStyle = "rgba(251, 59, 108, 0.22)";
         ctx.fill();
-        ctx.strokeStyle = "#fb3b6c";
+        ctx.strokeStyle = WARNING;
         ctx.lineWidth = 6;
         ctx.stroke();
         ctx.restore();
@@ -354,11 +562,11 @@ export class Renderer {
         ctx.restore();
     }
 
-    highlightRoad(road: Road) {
+    highlightRoad(road: Road, isHighway: boolean) {
         const { ctx } = this;
         ctx.save();
         ctx.strokeStyle = "rgba(251, 59, 108, 0.6)";
-        ctx.lineWidth = road.width;
+        ctx.lineWidth = getPavedWidth(road, isHighway);
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         this.trace(road.getPath());
@@ -372,7 +580,7 @@ export class Renderer {
         const last = bends[bends.length - 1];
         ctx.save();
         if (blockedAt) {
-            ctx.strokeStyle = "#fb3b6c";
+            ctx.strokeStyle = WARNING;
             ctx.lineWidth = 5;
             ctx.lineCap = "round";
             ctx.setLineDash([4, 14]);
@@ -398,7 +606,7 @@ export class Renderer {
     drawJam({ x, y }: Coordinate, phase: number) {
         const { ctx } = this;
         ctx.save();
-        ctx.strokeStyle = "#fb3b6c";
+        ctx.strokeStyle = WARNING;
         ctx.lineWidth = 5;
         ctx.beginPath();
         ctx.arc(x, y, 52, 0, Math.PI * 2);
@@ -436,7 +644,7 @@ export class Renderer {
         ctx.restore();
     }
 
-    drawCar({ x, y, angle, id, braking }: Car) {
+    drawCar({ x, y, angle, braking }: Car, color: string) {
         const { ctx } = this;
         const halfLength = TRAFFIC.LENGTH / 2;
         const halfWidth = TRAFFIC.WIDTH / 2;
@@ -456,13 +664,13 @@ export class Renderer {
         ctx.lineTo(halfLength, halfWidth - 1);
         ctx.fill();
 
-        ctx.fillStyle = TRAFFIC.COLORS[id % TRAFFIC.COLORS.length];
+        ctx.fillStyle = color;
         ctx.beginPath();
         ctx.roundRect(-halfLength, -halfWidth, TRAFFIC.LENGTH, TRAFFIC.WIDTH, 3.5);
         ctx.fill();
         ctx.fillStyle = "rgba(12, 7, 24, 0.7)";
         ctx.fillRect(-halfLength + 5, -halfWidth + 1.5, TRAFFIC.LENGTH - 11, TRAFFIC.WIDTH - 3);
-        ctx.fillStyle = "#fb3b6c";
+        ctx.fillStyle = WARNING;
         const lamp = braking ? 4 : 2.5;
         ctx.fillRect(-halfLength - lamp / 2, -halfWidth + 0.5, lamp, 3);
         ctx.fillRect(-halfLength - lamp / 2, halfWidth - 3.5, lamp, 3);
@@ -470,12 +678,12 @@ export class Renderer {
     }
 
     /** A car on the map is a few pixels long, so lights and windows would only cost time. */
-    drawTinyCar({ x, y, angle, id }: Car) {
+    drawTinyCar({ x, y, angle }: Car, color: string) {
         const { ctx } = this;
         const across = Math.cos(angle);
         const down = Math.sin(angle);
         const half = TRAFFIC.LENGTH / 2 + 2;
-        ctx.strokeStyle = TRAFFIC.COLORS[id % TRAFFIC.COLORS.length];
+        ctx.strokeStyle = color;
         ctx.lineWidth = TRAFFIC.WIDTH + 2;
         ctx.beginPath();
         ctx.moveTo(x - across * half, y - down * half);
@@ -483,8 +691,15 @@ export class Renderer {
         ctx.stroke();
     }
 
-    private trace(path: Coordinate[]) {
+    /** Follows a line, except where it passes one of the `gaps`. */
+    private trace(path: Coordinate[], gaps: Coordinate[] = []) {
         this.ctx.beginPath();
-        path.forEach(({ x, y }, i) => (i === 0 ? this.ctx.moveTo(x, y) : this.ctx.lineTo(x, y)));
+        let isOpen = false;
+        path.forEach(({ x, y }) => {
+            const isGap = gaps.some((gap) => (gap.x - x) ** 2 + (gap.y - y) ** 2 < JUNCTION_GAP ** 2);
+            if (isOpen && !isGap) this.ctx.lineTo(x, y);
+            else if (!isGap) this.ctx.moveTo(x, y);
+            isOpen = !isGap;
+        });
     }
 }

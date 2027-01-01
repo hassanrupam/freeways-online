@@ -54,10 +54,25 @@ function parseCollisionBoxes(boxes: unknown): CollisionBox[] {
     });
 }
 
+/** Optional sheet column: [{0, 1, 4}, {1, 0, 4}] as from, to, weight. */
+const parseTrips = (trips: unknown) => {
+    const list = parseTuples(trips).map(([from, to, weight]) => [Number(from), Number(to), Number(weight ?? 1)] as [number, number, number]);
+    return list.length && list.every((trip) => trip.every(Number.isFinite)) ? list : undefined;
+};
+
+const parsePositive = (value: unknown) => Number(value) > 0 ? Number(value) : undefined;
+
+const parseText = (value: unknown) => value ? String(value) : undefined;
+
 export const parseLevelDesigns = (rows: any[]): LevelWiseCollisionBoxData[] =>
     rows.map((item) => ({
         level: Number(item.Level),
         collisionBoxes: parseCollisionBoxes(item.Boxes),
         obstacles: parseObstacles(item.Obstacles),
-        hint: item.Hint ? String(item.Hint) : undefined,
+        name: parseText(item.Name),
+        hint: parseText(item.Hint),
+        lesson: parseText(item.Lesson),
+        exitAt: parsePositive(item.ExitAt),
+        trips: parseTrips(item.Trips),
+        rate: parsePositive(item.Rate),
     }));

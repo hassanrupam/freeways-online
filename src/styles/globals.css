@@ -157,16 +157,20 @@
     box-shadow: 0 0 0 3px #6fa9a8, 0 18px 50px -10px rgb(0 0 0 / 0.8);
   }
   .build-bar {
-    @apply flex shrink-0 flex-col items-center gap-x-6 px-3 pt-3 sm:px-6 lg:min-h-[5rem] lg:flex-row lg:py-3;
+    @apply grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 pt-3 sm:flex sm:flex-wrap sm:justify-center sm:gap-x-5 sm:px-6 xl:min-h-[5rem] xl:flex-nowrap xl:justify-start xl:py-3;
   }
   .build-bar .board-hint {
-    @apply lg:justify-start lg:px-0 lg:text-left;
+    @apply max-sm:col-start-1 max-sm:row-start-2 max-sm:px-1 max-sm:text-base max-sm:leading-tight sm:basis-full xl:min-w-0 xl:shrink xl:basis-auto xl:justify-start xl:px-0 xl:text-left;
+  }
+  .build-bar:not(:has(.assist)) .board-hint {
+    grid-column: 1 / -1;
   }
   .tools {
-    @apply inline-flex shrink-0 gap-1 rounded-2xl bg-plate p-1;
+    @apply inline-flex shrink-0 gap-1 rounded-2xl bg-plate p-1 max-sm:col-span-2 max-sm:flex max-sm:w-full max-sm:gap-0.5;
   }
   .tool {
-    @apply inline-flex min-h-11 select-none items-center gap-2 whitespace-nowrap rounded-xl px-3 text-lg font-medium text-soft sm:px-4;
+    @apply relative inline-flex min-h-11 select-none items-center gap-2 whitespace-nowrap rounded-xl px-3 text-lg font-medium text-soft sm:px-4 xl:px-3 2xl:px-4;
+    @apply max-sm:min-h-14 max-sm:min-w-0 max-sm:flex-auto max-sm:flex-col max-sm:justify-center max-sm:gap-1 max-sm:px-0.5 max-sm:text-base max-sm:leading-none;
     transition: background-color 0.18s, color 0.18s;
   }
   .tool:hover:not(:disabled) {
@@ -177,9 +181,45 @@
     background: var(--amber);
     color: #0c0718;
   }
+  .tool-new {
+    @apply rounded-full px-2 text-base font-semibold leading-snug max-sm:absolute max-sm:-top-3.5 max-sm:right-0 max-sm:text-sm;
+    background: var(--amber);
+    color: #0c0718;
+  }
+  .tool[aria-pressed="true"] .tool-new {
+    display: none;
+  }
   .tool:disabled {
     cursor: not-allowed;
     opacity: 0.45;
+  }
+  .assist {
+    @apply relative inline-flex min-h-11 shrink-0 select-none items-center gap-2.5 whitespace-nowrap rounded-xl px-2 text-lg font-medium text-soft max-sm:col-start-2 max-sm:row-start-2 max-sm:text-base;
+    transition: color 0.18s;
+  }
+  .assist:hover,
+  .assist[aria-checked="true"] {
+    color: var(--text);
+  }
+  .assist-track {
+    @apply relative h-6 w-11 rounded-full;
+    background: var(--plate-strong);
+    box-shadow: inset 0 0 0 1.5px var(--muted);
+    transition: background-color 0.18s, box-shadow 0.18s;
+  }
+  .assist-track::after {
+    content: "";
+    @apply absolute left-1 top-1 h-4 w-4 rounded-full;
+    background: var(--soft);
+    transition: transform 0.18s var(--ease-out), background-color 0.18s;
+  }
+  .assist[aria-checked="true"] .assist-track {
+    background: var(--amber);
+    box-shadow: none;
+  }
+  .assist[aria-checked="true"] .assist-track::after {
+    transform: translateX(1.25rem);
+    background: #0c0718;
   }
   .toolbar {
     @apply grid shrink-0 items-center gap-2 px-3 py-2.5 sm:px-6 sm:py-3.5;
@@ -228,18 +268,18 @@
     font-size: clamp(0.95rem, 1.5cqw, 1.25rem);
     line-height: 1;
     color: var(--soft);
-    transform: translate(-50%, 3.6cqw);
   }
-  .board-gate-left { transform: translate(-1.8cqw, 3.6cqw); }
-  .board-gate-right { transform: translate(calc(-100% + 1.8cqw), 3.6cqw); }
-  .board-gate-top,
-  .board-gate-bottom { transform: translate(3.6cqw, -50%); }
+  /* Next to the highway, on the side its sign is not on. */
+  .board-gate-left { transform: translate(0.8cqw, 2.2cqw); }
+  .board-gate-right { transform: translate(calc(-100% - 0.8cqw), 2.2cqw); }
+  .board-gate-top { transform: translate(calc(-100% - 2.4cqw), 1cqw); }
+  .board-gate-bottom { transform: translate(calc(-100% - 2.4cqw), calc(-100% - 1cqw)); }
   @container (orientation: portrait) {
     .board-gate { --x: var(--v); --y: var(--u); }
-    .board-gate-left,
-    .board-gate-right { transform: translate(7cqw, -50%); }
-    .board-gate-top { transform: translate(-3.6cqw, 7cqw); }
-    .board-gate-bottom { transform: translate(calc(-100% + 3.6cqw), 7cqw); }
+    .board-gate-left { transform: translate(4.5cqw, 2.5cqw); }
+    .board-gate-right { transform: translate(4.5cqw, calc(-100% - 2.5cqw)); }
+    .board-gate-top { transform: translate(2cqw, calc(-100% - 5cqw)); }
+    .board-gate-bottom { transform: translate(calc(-100% - 2cqw), calc(-100% - 5cqw)); }
   }
   .board-hint {
     @apply flex min-h-12 shrink-0 items-center justify-center text-balance px-4 py-2 text-center text-lg leading-tight text-soft sm:text-xl;

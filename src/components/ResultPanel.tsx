@@ -3,10 +3,10 @@ import { animate, motion, useReducedMotion } from "framer-motion";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRight, faCarBurst, faLightbulb, faTrophy } from "@fortawesome/free-solid-svg-icons";
 import { ACHIEVEMENTS } from "@/constants/achievements";
+import { TOOL_LEVELS } from "@/constants/settings";
 import { SolutionAccess } from "@/hooks/useSolution";
-import { RunResult } from "@/types/dataTypes";
+import { LevelTargets, RunResult } from "@/types/dataTypes";
 import { formatNumber } from "@/utils/progress";
-import { LevelTargets } from "@/utils/scoring";
 import Stars from "./Stars";
 
 interface ResultPanelProps {
@@ -42,13 +42,16 @@ const CountUp = ({ to }: { to: number }) => {
 };
 
 /** The most useful thing to try next, based on which star was missed. */
-const getAdvice = ({ passed, gridlocked, goals, flow, used }: RunResult, targets: LevelTargets): string | null => {
+const getAdvice = ({ level, passed, gridlocked, goals, flow, used }: RunResult, targets: LevelTargets): string | null => {
+    const fix = level >= TOOL_LEVELS.flyover
+        ? "lift the busiest road over it with a flyover, or replace it with a roundabout"
+        : level >= TOOL_LEVELS.roundabout ? "replace it with a roundabout, or give one of the roads another way" : "join the quieter road somewhere else";
     if (!passed) {
         return gridlocked
-            ? "Every car was stuck waiting for another. Put roundabouts on the crossings, or move the roads apart."
-            : "Cars wait wherever roads cross or join. The red ring marks the slowest junction: put a roundabout on it, or give it a road of its own.";
+            ? `Every car was stuck waiting for another. The red ring marks where it started: ${fix}.`
+            : `Cars wait wherever roads cross or join. The red ring marks the slowest junction: ${fix}.`;
     }
-    if (!goals.flow) return `Flow was ${flow}%. A roundabout on the busiest junction or fewer crossings will get you to ${targets.flow}%.`;
+    if (!goals.flow) return `Flow was ${flow}% and the star needs ${targets.flow}%. Look at the junction with the red ring: ${fix}.`;
     if (!goals.asphalt) return `You used ${formatNumber(used)} m. Share more road to get down to ${formatNumber(targets.par)} m.`;
     return null;
 };

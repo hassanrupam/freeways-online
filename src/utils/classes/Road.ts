@@ -1,6 +1,12 @@
 import { GAME_PREFERENCE } from "@/constants/settings";
 import { Coordinate } from "@/types/dataTypes";
+import { findKind, rampPoints, RoadKind } from "../roadKinds";
 import { findCentre, ROUNDABOUT_RADIUS } from "../roundaboutShape";
+
+/** Asphalt it takes to lift one road over another. */
+export const FLYOVER_COST = 120;
+/** A ramp is barely half as wide as a road. */
+const RAMP_COST = 0.6;
 
 const CURVE_SAMPLES = 4;
 export const PATH_STEP = 8;
@@ -57,14 +63,39 @@ export class Road {
     /** Set when this road is a roundabout: a closed ring with one-way traffic. */
     public readonly centre: Coordinate | null;
 
-    constructor(points: Coordinate[] = [], public readonly width: number = GAME_PREFERENCE.ROAD.WIDTH) {
+    public readonly kind: RoadKind;
+
+    /** `kind` only has to be given for a ramp that is still being drawn. */
+    constructor(points: Coordinate[] = [], kind?: RoadKind) {
         this.points = points.map(({ x, y }) => ({ x, y }));
-        this.centre = findCentre(this.points);
+        this.kind = kind ?? findKind(this.points);
+        this.centre = this.kind === "roundabout" ? findCentre(this.points) : null;
     }
 
-    /** A road as it will be saved: positions are rounded, so scores can be checked exactly. */
-    static fromTrail(points: Coordinate[]) {
-        return new Road(points.map(({ x, y }) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 })));
+    /** Room it takes up. What is painted can be wider or narrower, see `Renderer`. */
+    get width(): number {
+        return this.kind === "ramp" ? GAME_PREFERENCE.ROAD.RAMP_WIDTH : GAME_PREFERENCE.ROAD.WIDTH;
+    }
+
+    /** Cars only drive it in the direction it was drawn. */
+    get isOneWay() {
+        return this.kind === "ramp" || this.kind === "roundabout";
+    }
+
+    /** Roads that cars drive on, as opposed to the mark of a flyover. */
+    get isDrivable() {
+        return this.kind !== "flyover";
+    }
+
+    /**
+     * A road as it will be saved: positions are rounded, so scores can be checked
+     * exactly. Repeated points go, since a repeated first point marks a ramp.
+     */
+    static fromTrail(points: Coordinate[], kind: "road" | "ramp" = "road") {
+        const line = points
+            .map(({ x, y }) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }))
+            .filter((point, i, all) => i === 0 || point.x !== all[i - 1].x || point.y !== all[i - 1].y);
+        return new Road(kind === "ramp" ? rampPoints(line) : line);
     }
 
     addPoint(x: number, y: number) {
@@ -107,7 +138,17 @@ export class Road {
 
     /** Asphalt it takes. A roundabout costs what it saves on three roads that end at its edge. */
     getCost() {
+        if (this.kind === "flyover") return FLYOVER_COST;
+        if (this.kind === "ramp") return this.getLength() * RAMP_COST;
         return this.centre ? ROUNDABOUT_RADIUS * 3 : this.getLength();
+    }
+
+    /** Unit vector along the road at a distance from its start. */
+    getHeading(distance: number): Coordinate {
+        const a = this.getPointAt(Math.max(0, distance - 10));
+        const b = this.getPointAt(Math.min(this.getLength(), distance + 10));
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
     }
 
     getPointAt(distance: number): Coordinate {

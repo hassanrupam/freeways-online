@@ -2,16 +2,17 @@ import { CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import { AnimatePresence } from "framer-motion";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft, faArrowsSpin, faEraser, faLightbulb, faRoad, faRotateLeft, faTrashCan } from "@fortawesome/free-solid-svg-icons";
-import { WORLD } from "@/constants/settings";
+import { faArrowLeft, faArrowsSpin, faArrowUpLong, faBridge, faEraser, faLightbulb, faRoad, faRotateLeft, faTrashCan } from "@fortawesome/free-solid-svg-icons";
+import { ASSIST_CHOICE_LEVEL, TOOL_LEVELS, WORLD } from "@/constants/settings";
 import { useCanvas } from "@/hooks/useCanvas";
 import { useSolution } from "@/hooks/useSolution";
 import { store, useAppDispatch, useAppSelector } from "@/store";
 import { recordRun } from "@/store/slices/progressSlice";
+import { setAssist } from "@/store/slices/settingsSlice";
 import { countTry } from "@/store/slices/triesSlice";
-import { CoordinateGroup, Level, RunResult } from "@/types/dataTypes";
-import { getBoxRect } from "@/utils/classes/CollisionBox";
+import { CoordinateGroup, Level, RunResult, Side } from "@/types/dataTypes";
 import { BoardTool } from "@/utils/canvasManager";
+import { getMouth } from "@/utils/mouths";
 import { getLevelTargets } from "@/utils/scoring";
 import BoardHud from "./BoardHud";
 import ResultPanel from "./ResultPanel";
@@ -30,15 +31,32 @@ type Outcome = { result: RunResult; previousBest: number | null; newAchievements
 
 const NOTICES = {
     blocked: "Roads cannot cross this. Go around it.",
-    "no-room": "A roundabout needs more room. Move it away from terminals and obstacles.",
+    "no-room": "A roundabout needs more room. Move it away from the edge and from obstacles.",
+    "no-crossing": "Flyovers go on a spot where two roads cross. Draw the crossing first.",
+    "no-flyover-room": "There is a junction too close to this crossing for a flyover.",
+    "flyover-gone": "That flyover is gone: its crossing changed, or a junction came too close.",
+    "assist-on": "Assist is on. Your roads are straightened and smoothed.",
+    "assist-off": "Assist is off. Roads follow your hand exactly, so draw gentle bends.",
     "out-of-asphalt": "Out of asphalt. Erase a road or find a shorter route.",
 };
 
 const TOOLS: { id: BoardTool; label: string; icon: IconDefinition }[] = [
     { id: "road", label: "Road", icon: faRoad },
+    { id: "ramp", label: "One-way", icon: faArrowUpLong },
     { id: "roundabout", label: "Roundabout", icon: faArrowsSpin },
+    { id: "flyover", label: "Flyover", icon: faBridge },
     { id: "erase", label: "Erase", icon: faEraser },
 ];
+
+/** Full class names, so the build does not take them for unused. */
+const GATE_LABELS: Record<Side, string> = {
+    left: "board-gate-left",
+    right: "board-gate-right",
+    top: "board-gate-top",
+    bottom: "board-gate-bottom",
+};
+
+const isUnlocked = (tool: BoardTool, level: number) => tool === "road" || tool === "erase" || level >= TOOL_LEVELS[tool];
 
 const GameCanvas = ({ level, totalLevels, shownLevels, onExit, onNext }: GameCanvasProps) => {
     const dispatch = useAppDispatch();
@@ -51,6 +69,9 @@ const GameCanvas = ({ level, totalLevels, shownLevels, onExit, onNext }: GameCan
 
     const [showSolution, setShowSolution] = useState(false);
     const access = useSolution(level);
+    const canChooseAssist = level.number >= ASSIST_CHOICE_LEVEL;
+    const wantsAssist = useAppSelector((state) => state.settings.assist);
+    const assist = !canChooseAssist || wantsAssist;
 
     const handleFinish = useCallback((result: RunResult, roads: CoordinateGroup[]) => {
         dispatch(countTry(level.number));
@@ -64,19 +85,21 @@ const GameCanvas = ({ level, totalLevels, shownLevels, onExit, onNext }: GameCan
         });
     }, [dispatch, level.number, totalLevels]);
 
-    const { canvasRef, managerRef, status, notice } = useCanvas(level, targets, handleFinish);
+    const { canvasRef, managerRef, status, notice } = useCanvas(level, targets, assist, handleFinish);
     const { tool } = status;
     const isRunning = status.phase === "running";
-    const isLinked = status.connected === status.terminals;
+    const isLinked = status.linked === status.routes;
     const getHint = () => {
         if (notice) return NOTICES[notice];
         if (isRunning) return `Get ${targets.cars} cars home before the time is up.`;
         if (tool === "roundabout") return "Place it on a junction to replace the crossing, or anywhere there is room.";
-        if (tool === "erase") return "Click a road or roundabout to remove it.";
-        if (status.planning) return "Click to add a bend. Click a terminal, a road or the last bend to finish.";
-        if (status.roads === 0) return level.hint ?? "Drag between terminals to build a road";
-        if (status.phase === "build" && isLinked) return "Everything is linked. Open the road when you are ready.";
-        return "Drag to draw freely, or click point by point for straight roads.";
+        if (tool === "flyover") return "Click a crossing to lift one road over the other. Click it again to swap them.";
+        if (tool === "erase") return "Click a road, roundabout or flyover to remove it.";
+        if (status.planning) return "Click to add a bend. Click a highway, a road or the last bend to finish.";
+        if (tool === "ramp" && !isLinked) return "Draw in the direction cars should go. Join it to a road at a gentle angle.";
+        if (status.roads === 0) return level.hint ?? "Drag from one highway to another to build a road";
+        if (status.phase === "build" && isLinked) return "Every route is connected. Open the road when you are ready.";
+        return "The dots on a sign show where its cars want to go. Filled dots are connected.";
     };
 
     useEffect(() => {
@@ -108,8 +131,9 @@ const GameCanvas = ({ level, totalLevels, shownLevels, onExit, onNext }: GameCan
                         <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
                         Map
                     </button>
-                    <h1 className="text-2xl font-semibold tabular-nums">
-                        Level {level.number} <span className="font-normal text-muted max-sm:sr-only">of {levelsInSight}</span>
+                    <h1 className="text-center text-xl font-semibold tabular-nums sm:text-2xl">
+                        <span className={level.name ? "max-sm:sr-only" : ""}>Level </span>{level.number}
+                        {level.name && <span className="ml-2 font-normal text-soft sm:ml-2.5">{level.name}</span>}
                     </h1>
                     <div className="flex justify-end gap-0.5 sm:gap-1">
                         {access?.solution && (
@@ -153,14 +177,14 @@ const GameCanvas = ({ level, totalLevels, shownLevels, onExit, onNext }: GameCan
                                 onContextMenu={(e) => { e.preventDefault(); managerRef.current?.cancelDrawing(); }}
                             />
                             {status.roads === 0 && !status.planning && level.gates.map((gate, i) => {
-                                const rect = getBoxRect(level.terminals[i]);
+                                const { edge } = getMouth(level.terminals[i]);
                                 return (
                                     <span
                                         key={gate.side}
-                                        className={`board-gate board-gate-${gate.side}`}
+                                        className={`board-gate ${GATE_LABELS[gate.side]}`}
                                         style={{
-                                            "--u": (rect.left + rect.right) / 2 / WORLD.WIDTH,
-                                            "--v": (rect.top + rect.bottom) / 2 / WORLD.HEIGHT,
+                                            "--u": edge.x / WORLD.WIDTH,
+                                            "--v": edge.y / WORLD.HEIGHT,
                                         } as CSSProperties}
                                     >
                                         {i === 0 ? "Entrance" : "Exit"}
@@ -174,15 +198,23 @@ const GameCanvas = ({ level, totalLevels, shownLevels, onExit, onNext }: GameCan
                 <div className="build-bar">
                     {!isRunning && (
                         <div role="group" aria-label="Tools" className="tools">
-                            {TOOLS.map(({ id, label, icon }) => (
+                            {TOOLS.filter(({ id }) => isUnlocked(id, level.number)).map(({ id, label, icon }) => (
                                 <button key={id} type="button" className="tool" aria-pressed={tool === id} disabled={id === "erase" && status.roads === 0} onClick={() => managerRef.current?.setTool(id)}>
                                     <FontAwesomeIcon icon={icon} className="h-4 w-4" />
                                     {label}
+                                    {!record && id in TOOL_LEVELS && TOOL_LEVELS[id as keyof typeof TOOL_LEVELS] === level.number && <span className="tool-new">New</span>}
                                 </button>
                             ))}
                         </div>
                     )}
-                    <p role="status" className={`board-hint ${notice ? "board-hint-notice" : ""}`}>
+                    {!isRunning && canChooseAssist && (
+                        <button type="button" role="switch" aria-checked={assist} className="assist" onClick={() => dispatch(setAssist(!assist))} title="Straighten and smooth the roads I draw">
+                            <span className="assist-track" aria-hidden="true" />
+                            Assist
+                            {!record && level.number === ASSIST_CHOICE_LEVEL && <span className="tool-new">New</span>}
+                        </button>
+                    )}
+                    <p role="status" className={`board-hint ${notice && !notice.startsWith("assist") ? "board-hint-notice" : ""}`}>
                         {getHint()}
                     </p>
                 </div>

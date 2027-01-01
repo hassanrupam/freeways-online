@@ -2,6 +2,7 @@ import { GAME_PREFERENCE, WORLD } from "@/constants/settings";
 import { Coordinate } from "@/types/dataTypes";
 import { isInsideRect, Rect } from "./classes/CollisionBox";
 import { IntersectionDetector } from "./classes/IntersectionDetector";
+import { isAtHead, isBuildable, Mouth } from "./mouths";
 
 /** Furthest a wobble may stray from the shaped line before it counts as intended. */
 const TOLERANCES = [22, 15, 10, 6, 3];
@@ -12,8 +13,16 @@ const LEVEL_SLOPE = 0.07;
 const POINT_STEP = 14;
 const NUDGE = 9;
 const MAX_NUDGES = 40;
-/** Roads stay this far from the edge of the board. */
-const MARGIN = GAME_PREFERENCE.ROAD.WIDTH / 2;
+/** A road follows its highway straight ahead for at least this long before it bends. */
+const SHORTEST_LEAD = 48;
+const LONGEST_LEAD = 130;
+
+/** Where roads may go. */
+export type Land = {
+    /** Closed areas: scenery, and whatever this road does not connect to. */
+    areas: Rect[];
+    mouths: Mouth[];
+};
 
 const distance = (a: Coordinate, b: Coordinate) => Math.hypot(b.x - a.x, b.y - a.y);
 
@@ -98,9 +107,12 @@ const straighten = (corners: Coordinate[]): Coordinate[] => {
 };
 
 /** Which way to move a spot that may not be built on, or null if it is fine. */
-const findPush = (point: Coordinate, areas: Rect[]): Coordinate | null => {
-    if (point.x < MARGIN - 1 || point.x > WORLD.WIDTH - MARGIN + 1) return { x: point.x < WORLD.WIDTH / 2 ? 1 : -1, y: 0 };
-    if (point.y < MARGIN - 1 || point.y > WORLD.HEIGHT - MARGIN + 1) return { x: 0, y: point.y < WORLD.HEIGHT / 2 ? 1 : -1 };
+const findPush = (point: Coordinate, { areas, mouths }: Land): Coordinate | null => {
+    if (!isBuildable(point, mouths)) {
+        const { VERGE } = GAME_PREFERENCE;
+        if (point.x < VERGE || point.x > WORLD.WIDTH - VERGE) return { x: point.x < VERGE ? 1 : -1, y: 0 };
+        return { x: 0, y: point.y < VERGE ? 1 : -1 };
+    }
     const area = areas.find((rect) => isInsideRect(point, rect));
     if (!area) return null;
     const x = (point.x - (area.left + area.right) / 2) / (area.right - area.left);
@@ -113,10 +125,11 @@ const isOpen = (from: Coordinate, to: Coordinate, areas: Rect[]) =>
     !areas.some((rect) => isInsideRect(from, rect) || isInsideRect(to, rect) || IntersectionDetector.getEntryPoint(from, to, rect));
 
 /** Shortest way between two spots that goes around the corners of everything in between. */
-const findWayAround = (from: Coordinate, to: Coordinate, areas: Rect[]): Coordinate[] | null => {
+const findWayAround = (from: Coordinate, to: Coordinate, land: Land): Coordinate[] | null => {
+    const { areas } = land;
     const nodes = [from, to, ...areas.flatMap(({ left, top, right, bottom }) => [
         { x: left - 2, y: top - 2 }, { x: right + 2, y: top - 2 }, { x: right + 2, y: bottom + 2 }, { x: left - 2, y: bottom + 2 },
-    ]).filter((p) => !findPush(p, areas))];
+    ]).filter((p) => !findPush(p, land))];
     const cost = nodes.map((_, i) => (i ? Infinity : 0));
     const previous = nodes.map(() => -1);
     const open = new Set(nodes.keys());
@@ -141,14 +154,42 @@ const findWayAround = (from: Coordinate, to: Coordinate, areas: Rect[]): Coordin
 };
 
 /** The corners of a road through a few chosen points, going around anything between them. */
-export const planTrail = (corners: Coordinate[], areas: Rect[]): Coordinate[] | null => {
+export const planTrail = (corners: Coordinate[], land: Land): Coordinate[] | null => {
     const trail = [corners[0]];
     for (let i = 1; i < corners.length; i++) {
-        const way = findWayAround(corners[i - 1], corners[i], areas);
+        const way = findWayAround(corners[i - 1], corners[i], land);
         if (!way) return null;
         trail.push(...way.slice(1));
     }
     return trail;
+};
+
+/** Bends right next to a highway are noise: the road has to follow it anyway. */
+const clearHead = (trail: Coordinate[], mouths: Mouth[]) => {
+    const heads = [trail[0], trail[trail.length - 1]].filter((end) => mouths.some((mouth) => isAtHead(mouth, end)));
+    return trail.filter((point, i) => i === 0 || i === trail.length - 1 || heads.every((head) => distance(head, point) > SHORTEST_LEAD));
+};
+
+/** Makes both ends of a road follow the highways they connect to before the first bend. */
+const addLeads = (corners: Coordinate[], { mouths, areas }: Land): { corners: Coordinate[]; fixed: Set<Coordinate> } => {
+    const result = corners.slice();
+    const fixed = new Set<Coordinate>();
+    [true, false].forEach((isStart) => {
+        const [end, next] = isStart ? [result[0], result[1]] : [result[result.length - 1], result[result.length - 2]];
+        const mouth = mouths.find((other) => isAtHead(other, end));
+        if (!mouth) return;
+        const { inward } = mouth;
+        const ahead = (next.x - end.x) * inward.x + (next.y - end.y) * inward.y;
+        const aside = Math.abs((next.x - end.x) * inward.y - (next.y - end.y) * inward.x);
+        if (aside < 2 && ahead > 0) return;
+        const place = (length: number) => ({ x: end.x + inward.x * length, y: end.y + inward.y * length });
+        let length = Math.max(SHORTEST_LEAD, Math.min(LONGEST_LEAD, ahead * 0.5));
+        while (length > SHORTEST_LEAD && areas.some((area) => isInsideRect(place(length), area))) length = Math.max(SHORTEST_LEAD, length - 10);
+        const lead = place(length);
+        fixed.add(lead);
+        result.splice(isStart ? 1 : result.length - 1, 0, lead);
+    });
+    return { corners: result, fixed };
 };
 
 /**
@@ -156,21 +197,22 @@ export const planTrail = (corners: Coordinate[], areas: Rect[]): Coordinate[] | 
  * stretches and smooth bends. Bends widen until they clear every closed area.
  * Returns null when no tidy version fits.
  */
-export const shapeRoad = (trail: Coordinate[], areas: Rect[]): Coordinate[] | null => {
+export const shapeRoad = (drawn: Coordinate[], land: Land): Coordinate[] | null => {
+    const trail = clearHead(drawn, land.mouths);
     for (const turnLength of TURN_LENGTHS) for (const tolerance of TOLERANCES) {
         const simple = simplify(trail, tolerance);
         for (const start of [straighten(simple), simple]) {
-            const corners = start.map((corner) => ({ ...corner }));
+            const { corners, fixed } = addLeads(start.map((corner) => ({ ...corner })), land);
             for (let attempt = 0; attempt < MAX_NUDGES; attempt++) {
                 const line = roundCorners(corners, turnLength).map(roundPoint);
                 let hit: Coordinate | null = null;
                 let push: Coordinate | null = null;
                 for (let i = 1; i < line.length - 1 && !push; i++) {
-                    push = findPush(line[i], areas);
+                    push = findPush(line[i], land);
                     hit = line[i];
                 }
                 if (!push) return line;
-                const inner = corners.slice(1, -1);
+                const inner = corners.slice(1, -1).filter((corner) => !fixed.has(corner));
                 let nearest = inner.reduce<Coordinate | null>((best, corner) => (!best || distance(corner, hit!) < distance(best, hit!) ? corner : best), null);
                 if (!nearest || distance(nearest, hit!) > turnLength * 1.5) {
                     // A straight stretch runs into something: give it a bend of its own.
@@ -183,4 +225,27 @@ export const shapeRoad = (trail: Coordinate[], areas: Rect[]): Coordinate[] | nu
         }
     }
     return null;
+};
+
+/**
+ * The road exactly as it was drawn, for players who want the pen to themselves.
+ * Only the first stretch at a highway is straight, since cars have to follow it.
+ */
+export const followHand = (drawn: Coordinate[], { mouths }: Land): Coordinate[] => {
+    const trail = clearHead(drawn, mouths);
+    const addLead = (line: Coordinate[]) => {
+        const [head] = line;
+        const mouth = mouths.find((other) => isAtHead(other, head));
+        if (!mouth) return line;
+        const ahead = (length: number) => ({ x: head.x + mouth.inward.x * length, y: head.y + mouth.inward.y * length });
+        return [head, ahead(SHORTEST_LEAD / 2), ahead(SHORTEST_LEAD), ...line.slice(1)];
+    };
+    const corners = addLead(addLead(trail).reverse()).reverse();
+    // Points close together keep clicked corners sharp when the line is drawn as a curve.
+    return corners.flatMap((to, i) => {
+        if (!i) return [to];
+        const from = corners[i - 1];
+        const steps = Math.max(1, Math.ceil(distance(from, to) / POINT_STEP));
+        return Array.from({ length: steps }, (_, s) => ({ x: from.x + (to.x - from.x) * ((s + 1) / steps), y: from.y + (to.y - from.y) * ((s + 1) / steps) }));
+    }).map(roundPoint);
 };

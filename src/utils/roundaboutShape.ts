@@ -1,7 +1,7 @@
 import { Coordinate } from "@/types/dataTypes";
 
 /** From the centre to the middle of the ring road. */
-export const ROUNDABOUT_RADIUS = 64;
+export const ROUNDABOUT_RADIUS = 58;
 const CORNERS = 24;
 
 const round = (value: number) => Math.round(value * 10) / 10;
